@@ -66,9 +66,7 @@ service cloud.firestore {
       // All transaction creation and state transitions are performed by
       // authenticated Cloud Functions using the Admin SDK. Clients may only
       // read transactions they participate in (or administrators may review).
-      allow create, update: if false;
-
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
     // ---- notifications ----
@@ -87,6 +85,11 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.reporterId == request.auth.uid;
       allow update, delete: if false;
+    }
+
+    // Meetup QR tokens and seller PINs are private server-only secrets.
+    match /transactionMeetupSecrets/{transactionId} {
+      allow read, write: if false;
     }
 
     // ---- otps and rate-limit tracking (Cloud Functions only) ----

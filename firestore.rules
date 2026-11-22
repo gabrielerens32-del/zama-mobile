@@ -63,9 +63,27 @@ service cloud.firestore {
       allow read: if isSignedIn()
         && (request.auth.uid == resource.data.buyerId
             || request.auth.uid == resource.data.sellerId);
-      // All transaction creation and state transitions are performed by
-      // authenticated Cloud Functions using the Admin SDK. Clients may only
-      // read transactions they participate in (or administrators may review).
+      allow create: if isSignedIn()
+        && request.resource.data.buyerId == request.auth.uid;
+      allow update: if isSignedIn()
+        && (request.auth.uid == resource.data.buyerId
+            || request.auth.uid == resource.data.sellerId)
+        && request.resource.data.buyerId == resource.data.buyerId
+        && request.resource.data.sellerId == resource.data.sellerId
+        && request.resource.data.foodId == resource.data.foodId
+        && request.resource.data.totalPrice == resource.data.totalPrice;
+      allow delete: if false;
+    }
+
+    // ---- transactions (payment / meetup records AND negotiation) ----
+    match /transactions/{transactionId} {
+      allow read: if isSignedIn()
+        && (request.auth.uid == resource.data.buyerId
+            || request.auth.uid == resource.data.sellerId
+            || isAdmin());
+
+      // Transaction creation and every state transition are handled by
+      // authenticated Cloud Functions using the Admin SDK.
       allow create, update, delete: if false;
     }
 

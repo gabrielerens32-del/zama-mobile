@@ -1,6 +1,6 @@
 import * as crypto from "crypto";
 import { getAuth } from "firebase-admin/auth";
-import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 
 const MIN_NEGOTIATION_PERCENT = 0.5;
@@ -30,12 +30,20 @@ function requireText(value: unknown, field: string): string {
 
 function requireParticipant(
   uid: string,
-  transaction: FirebaseFirestore.DocumentData,
+  transaction: DocumentData,
   role: "buyer" | "seller"
 ): void {
   if (transaction[`${role}Id`] !== uid) {
     throw new HttpsError("permission-denied", "You are not allowed to perform this action.");
   }
+}
+
+function listedPriceFor(transaction: DocumentData): number {
+  const listedPrice = Number(transaction.listedPrice);
+  if (!Number.isFinite(listedPrice) || listedPrice <= 0) {
+    throw new HttpsError("failed-precondition", "This transaction has an invalid listed price.");
+  }
+  return listedPrice;
 }
 
 function validAmount(value: unknown, minimum: number, maximum: number): number {
@@ -297,8 +305,8 @@ export function createTransactionWorkflow(db: Firestore) {
           }
           const amount = validAmount(
             data.buyerOfferAmount ?? data.currentAmount,
-            Number(data.listedPrice) * MIN_NEGOTIATION_PERCENT,
-            Number(data.listedPrice)
+            listedPriceFor(data) * MIN_NEGOTIATION_PERCENT,
+            listedPriceFor(data)
           );
           firestoreTransaction.update(transactionRef, {
             acceptedAmount: amount,

@@ -203,12 +203,25 @@ export function createTransactionWorkflow(db: Firestore) {
         }
         const data = transactionSnap.data()!;
         requireParticipant(uid, data, "seller");
-        if (
-          data.status !== "paid_secure" ||
-          data.paymentStatus !== "paid" ||
-          data.escrowStatus !== "held"
-        ) {
+        const paymentIsSecured =
+          data.paymentStatus === "paid" && data.escrowStatus === "held";
+        if (!paymentIsSecured) {
           throw new HttpsError("failed-precondition", "Payment must be confirmed before preparing the meetup.");
+        }
+
+        if (data.status === "meetup_ready") {
+          const existingSecret = await firestoreTransaction.get(secretRef);
+          const existing = existingSecret.data();
+          if (
+            existingSecret.exists &&
+            existing?.used !== true &&
+            typeof existing?.expiresAt === "number" &&
+            Date.now() <= existing.expiresAt
+          ) {
+            throw new HttpsError("failed-precondition", "A meetup QR code is already active.");
+          }
+        } else if (data.status !== "paid_secure") {
+          throw new HttpsError("failed-precondition", "This transaction is not ready for meetup preparation.");
         }
 
         firestoreTransaction.set(secretRef, {
@@ -257,7 +270,7 @@ export function createTransactionWorkflow(db: Firestore) {
         if (secret.used === true || secret.qrCodeValue !== qrValue) {
           throw new HttpsError("permission-denied", "The meetup QR code is invalid or has already been used.");
         }
-        if (typeof secret.expiresAt !== "number" || now > secret.expiresAt) {
+        if (typeof secret.expiresAt !== "number" || Date.now() > secret.expiresAt) {
           throw new HttpsError("deadline-exceeded", "The meetup QR code has expired. Ask the seller to prepare a new meetup.");
         }
         if (!productSnap.exists) {

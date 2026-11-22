@@ -208,15 +208,7 @@ export default function TransactionDetailsScreen() {
 
       const accepted = transaction.buyerOfferAmount ?? transaction.currentAmount;
 
-      await safeUpdate({
-        acceptedAmount: accepted,
-        currentAmount: accepted,
-        status: "awaiting_payment",
-        paymentStatus: "unpaid",
-        lastActionBy: "seller",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("acceptOffer");
 
       Alert.alert("Offer accepted", "The deal is now waiting for buyer payment.");
     } catch {
@@ -232,12 +224,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        status: "rejected",
-        lastActionBy: "seller",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("rejectOffer");
 
       Alert.alert("Offer rejected", "The buyer's offer was rejected.");
     } catch {
@@ -278,15 +265,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        counterOfferAmount: parsed,
-        currentAmount: parsed,
-        status: "awaiting_buyer_response",
-        lastActionBy: "seller",
-        negotiationRound: Number(transaction.negotiationRound || 0) + 1,
-        canCounter: true,
-        canBuyerRespondToCounter: true,
-      });
+      await runAction("counterOffer", { amount: parsed });
 
       setCounterAmount("");
       Alert.alert("Counter-offer sent", "The buyer can now accept or reject it.");
@@ -305,15 +284,7 @@ export default function TransactionDetailsScreen() {
 
       const accepted = transaction.counterOfferAmount ?? transaction.currentAmount;
 
-      await safeUpdate({
-        acceptedAmount: accepted,
-        currentAmount: accepted,
-        status: "awaiting_payment",
-        paymentStatus: "unpaid",
-        lastActionBy: "buyer",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("acceptCounter");
 
       Alert.alert("Counter accepted", "The deal is now waiting for payment.");
     } catch {
@@ -329,12 +300,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        status: "cancelled",
-        lastActionBy: "buyer",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("rejectCounter");
 
       Alert.alert("Counter rejected", "This negotiation has been cancelled.");
     } catch {
@@ -350,10 +316,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        status: "cancelled",
-        lastActionBy: "buyer",
-      });
+      await runAction("cancelBuyNow");
 
       Alert.alert("Cancelled", "This purchase request has been cancelled.");
     } catch {
@@ -425,18 +388,11 @@ export default function TransactionDetailsScreen() {
       setPaymentLoading(true);
 
       if (selectedPaymentMethod === "cash") {
-        await safeUpdate({
-          status: "payment_submitted",
-          paymentStatus: "submitted",
-          paymentProvider: "cash",
-          paymentMethod: "cash",
-          deliveryMethod: "pickup",
-          paymentReference: `CASH-${transaction.id}-${Date.now()}`,
-          paymentSubmittedAt: serverTimestamp(),
-          devPaymentNote:
-            paymentNote.trim() || "Buyer confirmed cash payment arranged for pickup",
-          lastActionBy: "buyer",
-        });
+        await runAction("submitPayment", {
+        paymentMethod: selectedPaymentMethod,
+        deliveryMethod: "pickup",
+        paymentNote: paymentNote.trim(),
+      });
 
         Alert.alert(
           "Confirmed",
@@ -481,12 +437,7 @@ export default function TransactionDetailsScreen() {
     try {
       setPaymentLoading(true);
 
-      await safeUpdate({
-        status: "paid_secure",
-        paymentStatus: "paid",
-        escrowStatus: "held",
-        lastActionBy: "seller",
-      });
+      await runAction("confirmCashPayment");
 
       Alert.alert("Payment confirmed", "This deal is now payment secured.");
     } catch {
@@ -507,12 +458,7 @@ export default function TransactionDetailsScreen() {
     try {
       setPaymentLoading(true);
 
-      await safeUpdate({
-        status: "awaiting_payment",
-        paymentStatus: "failed",
-        escrowStatus: "not_funded",
-        lastActionBy: "seller",
-      });
+      await runAction("rejectCashPayment");
 
       Alert.alert("Payment rejected", "Buyer must submit payment again.");
     } catch {

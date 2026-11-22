@@ -473,7 +473,11 @@ export default function TransactionDetailsScreen() {
   const handlePrepareMeetup = async () => {
     if (!transaction || !isSeller) return;
 
-    if (transaction.status !== "paid_secure") {
+    const expiredMeetup =
+      transaction.status === "meetup_ready" &&
+      (!transaction.qrExpiresAt || Date.now() > transaction.qrExpiresAt);
+
+    if (transaction.status !== "paid_secure" && !expiredMeetup) {
       Alert.alert("Not ready", "Payment must be secured before meetup can be prepared.");
       return;
     }

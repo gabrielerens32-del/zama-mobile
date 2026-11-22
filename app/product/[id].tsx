@@ -22,6 +22,7 @@ import {
 import { Brand } from "../../constants/brand";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
+import { createMarketplaceTransaction as createMarketplaceTransactionCall } from "../../lib/transactionActions";
 
 type Product = {
   id: string;
@@ -134,47 +135,15 @@ export default function ProductDetailsScreen() {
       return;
     }
 
-    const transactionPayload = {
-      productId: product.id,
-      productTitle: product.title,
-      productImage: product.images?.[0] || null,
-
-      buyerId: user.uid,
-      buyerPhone: user.phoneNumber || "",
-
-      sellerId: product.sellerId || "",
-      sellerPhone: product.sellerPhone || "",
-
-      listedPrice: Number(product.price),
-      currentAmount: Number(amount),
-      buyerOfferAmount:
-        mode === "offer" ? Number(amount) : Number(product.price),
-      counterOfferAmount: null,
-      acceptedAmount: mode === "buy_now" ? Number(product.price) : null,
-
+    const created = await createMarketplaceTransactionCall(
+      product.id,
       mode,
-      negotiationRound: mode === "offer" ? 1 : 0,
-      lastActionBy: "buyer",
-
-      status: mode === "offer" ? "awaiting_seller_response" : "awaiting_payment",
-      paymentStatus: "unpaid",
-      escrowStatus: "not_funded",
-      meetupStatus: "not_ready",
-
-      location: product.location || "",
-
-      canCounter: mode === "offer",
-      canBuyerRespondToCounter: false,
-
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-
-    const txRef = await addDoc(collection(db, "transactions"), transactionPayload);
+      Number(amount)
+    );
 
     router.push({
       pathname: "/transaction/[id]",
-      params: { id: txRef.id },
+      params: { id: created.transactionId },
     });
   };
 

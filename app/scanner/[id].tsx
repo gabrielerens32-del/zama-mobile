@@ -1,6 +1,5 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -10,27 +9,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { db } from "../../lib/firebase";
-
-type TransactionLike = {
-  id: string;
-  productId?: string;
-  qrCodeValue?: string | null;
-  qrExpiresAt?: number | null;
-  status?: string;
-  meetupStatus?: string;
-};
+import { runTransactionAction } from "../../lib/transactionActions";
 
 export default function ScannerScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id: string; expected?: string }>();
+  const params = useLocalSearchParams<{ id: string }>();
 
   const transactionId = useMemo(() => String(params.id || ""), [params.id]);
-  const expectedValue = useMemo(
-    () => (params.expected ? String(params.expected) : ""),
-    [params.expected]
-  );
-
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [manualValue, setManualValue] = useState("");
@@ -42,30 +27,16 @@ export default function ScannerScreen() {
       return;
     }
 
-    if (!expectedValue) {
-      Alert.alert(
-        "Missing QR value",
-        "No expected QR value was provided for this scanner session."
-      );
-      return;
-    }
-
-    if (scannedValue.trim() !== expectedValue.trim()) {
-      Alert.alert("Invalid QR", "This QR does not match the expected meetup code.");
+    if (!scannedValue.trim()) {
+      Alert.alert("Invalid QR", "No meetup QR value was provided.");
       return;
     }
 
     try {
       setSubmitting(true);
 
-      const transactionRef = doc(db, "transactions", transactionId);
-
-      await updateDoc(transactionRef, {
-        status: "completed",
-        meetupStatus: "done",
-        escrowStatus: "ready_to_release",
-        lastActionBy: "buyer",
-        updatedAt: serverTimestamp(),
+      await runTransactionAction("completeMeetup", transactionId, {
+        qrValue: scannedValue.trim(),
       });
 
       Alert.alert("Success", "Meetup completed successfully.", [
@@ -98,13 +69,6 @@ export default function ScannerScreen() {
 
     if (!data?.trim()) {
       Alert.alert("Invalid scan", "No QR data was found.", [
-        { text: "Try Again", onPress: () => setScanned(false) },
-      ]);
-      return;
-    }
-
-    if (data.trim() !== expectedValue.trim()) {
-      Alert.alert("Invalid QR", "This QR does not match the expected meetup code.", [
         { text: "Try Again", onPress: () => setScanned(false) },
       ]);
       return;

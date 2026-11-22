@@ -109,6 +109,7 @@ export default function TransactionDetailsScreen() {
   const [paymentNote, setPaymentNote] = useState("");
   const [manualQrValue, setManualQrValue] = useState("");
   const [meetupCredentials, setMeetupCredentials] = useState<{ qrCodeValue: string; sellerPin: string; qrExpiresAt: number } | null>(null);
+  const [meetupCredentialsUnavailable, setMeetupCredentialsUnavailable] = useState(false);
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] =
     useState<"cash" | "eft" | null>(null);
@@ -149,17 +150,22 @@ export default function TransactionDetailsScreen() {
 
     if (!transaction || !isSeller || transaction.status !== "meetup_ready") {
       setMeetupCredentials(null);
+      setMeetupCredentialsUnavailable(false);
       return () => {
         active = false;
       };
     }
 
+    setMeetupCredentialsUnavailable(false);
     fetchMeetupCredentials(transaction.id)
       .then((credentials) => {
         if (active) setMeetupCredentials(credentials);
       })
       .catch(() => {
-        if (active) setMeetupCredentials(null);
+        if (active) {
+          setMeetupCredentials(null);
+          setMeetupCredentialsUnavailable(true);
+        }
       });
 
     return () => {
@@ -475,7 +481,9 @@ export default function TransactionDetailsScreen() {
 
     const expiredMeetup =
       transaction.status === "meetup_ready" &&
-      (!transaction.qrExpiresAt || Date.now() > transaction.qrExpiresAt);
+      (meetupCredentialsUnavailable ||
+        !transaction.qrExpiresAt ||
+        Date.now() > transaction.qrExpiresAt);
 
     if (transaction.status !== "paid_secure" && !expiredMeetup) {
       Alert.alert("Not ready", "Payment must be secured before meetup can be prepared.");
@@ -607,7 +615,9 @@ export default function TransactionDetailsScreen() {
     transaction.escrowStatus === "held" &&
     (transaction.status === "paid_secure" ||
       (transaction.status === "meetup_ready" &&
-        (!transaction.qrExpiresAt || Date.now() > transaction.qrExpiresAt)));
+        (meetupCredentialsUnavailable ||
+          !transaction.qrExpiresAt ||
+          Date.now() > transaction.qrExpiresAt)));
 
   const meetupPrepared =
     transaction.status === "meetup_ready" &&

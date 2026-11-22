@@ -1,6 +1,9 @@
 import cors from "cors";
 import * as crypto from "crypto";
-import * as admin from "firebase-admin";
+import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import * as functions from "firebase-functions";
 import { defineSecret } from "firebase-functions/params";
 import {
@@ -9,8 +12,8 @@ import {
 } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 
-admin.initializeApp();
-const db = admin.firestore();
+initializeApp();
+const db = getFirestore();
 
 const corsHandler = cors({ origin: true });
 
@@ -150,7 +153,7 @@ export const verifyOtp = onCall(async (request) => {
   }
 
   if (hashCode(String(code).trim(), phoneNumber) !== data.hash) {
-    await otpRef.update({ attempts: admin.firestore.FieldValue.increment(1) });
+    await otpRef.update({ attempts: FieldValue.increment(1) });
     throw new HttpsError("invalid-argument", "Incorrect code.");
   }
 
@@ -159,17 +162,17 @@ export const verifyOtp = onCall(async (request) => {
   let userRecord;
 
   try {
-    userRecord = await admin.auth().getUserByPhoneNumber(phoneNumber);
+    userRecord = await getAuth().getUserByPhoneNumber(phoneNumber);
   } catch (error: any) {
     if (error.code === "auth/user-not-found") {
-      userRecord = await admin.auth().createUser({ phoneNumber });
+      userRecord = await getAuth().createUser({ phoneNumber });
     } else {
       console.error("verifyOtp user lookup error:", error);
       throw new HttpsError("internal", "Could not complete sign-in. Please try again.");
     }
   }
 
-  const token = await admin.auth().createCustomToken(userRecord.uid);
+  const token = await getAuth().createCustomToken(userRecord.uid);
 
   return { token, uid: userRecord.uid };
 });
@@ -221,7 +224,7 @@ export const onTransactionCreated = onDocumentCreated(
     const phoneFor = async (uid: string): Promise<string> => {
       if (!uid) return "";
       try {
-        const userRecord = await admin.auth().getUser(uid);
+        const userRecord = await getAuth().getUser(uid);
         return userRecord.phoneNumber || "";
       } catch {
         return "";
@@ -262,7 +265,7 @@ export const onTransactionChange = onDocumentWritten(
         type: "transaction",
         relatedId: transactionId,
         read: false,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        createdAt: FieldValue.serverTimestamp(),
       });
     };
 
@@ -390,7 +393,7 @@ export const deleteAccount = onCall(async (request) => {
   }
 
   try {
-    const bucket = admin.storage().bucket();
+    const bucket = getStorage().bucket();
     await bucket.deleteFiles({ prefix: `profile-images/${uid}/` });
     await bucket.deleteFiles({ prefix: `product-images/${uid}/` });
     await bucket.deleteFiles({ prefix: `product-videos/${uid}/` });
@@ -399,7 +402,7 @@ export const deleteAccount = onCall(async (request) => {
     // Non-fatal — proceed with account deletion even if file cleanup fails.
   }
 
-  await admin.auth().deleteUser(uid);
+  await getAuth().deleteUser(uid);
 
   return { success: true };
 });

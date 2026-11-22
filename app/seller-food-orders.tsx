@@ -1,0 +1,323 @@
+import {
+  FlatList,
+  Image,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+
+import { auth } from '../lib/firebase';
+
+import {
+  useFoodOrders,
+} from '../context/FoodOrderContext';
+
+import {
+  FoodOrderStatus,
+} from '../types/FoodOrder';
+
+export default function SellerFoodOrdersScreen() {
+  const currentUser =
+    auth.currentUser;
+
+  const {
+    orders,
+    updateOrderStatus,
+  } = useFoodOrders();
+
+  const sellerOrders =
+    orders.filter(
+      (order) =>
+        order.sellerId ===
+        currentUser?.uid
+    );
+
+  const updateStatus =
+    async (
+      orderId: string,
+      status: FoodOrderStatus
+    ) => {
+      await updateOrderStatus(
+        orderId,
+        status
+      );
+    };
+
+  const nextStatus = (
+    status: FoodOrderStatus
+  ) => {
+    switch (status) {
+      case 'Pending':
+        return 'Accepted';
+
+      case 'Accepted':
+        return 'Preparing';
+
+      case 'Preparing':
+        return 'On The Way';
+
+      case 'On The Way':
+        return 'Delivered';
+
+      default:
+        return null;
+    }
+  };
+
+  const nextButtonText = (
+    status: FoodOrderStatus
+  ) => {
+    switch (status) {
+      case 'Pending':
+        return 'Accept Order';
+
+      case 'Accepted':
+        return 'Start Preparing';
+
+      case 'Preparing':
+        return 'Mark On The Way';
+
+      case 'On The Way':
+        return 'Mark Delivered';
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>
+        Seller Orders
+      </Text>
+
+      <FlatList
+        data={sellerOrders}
+        keyExtractor={(item) =>
+          item.id
+        }
+        ListEmptyComponent={
+          <View
+            style={
+              styles.emptyContainer
+            }
+          >
+            <Text
+              style={
+                styles.emptyText
+              }
+            >
+              No orders yet
+            </Text>
+          </View>
+        }
+        renderItem={({ item }) => {
+          const next =
+            nextStatus(
+              item.status
+            );
+
+          const buttonText =
+            nextButtonText(
+              item.status
+            );
+
+          return (
+            <View
+              style={
+                styles.card
+              }
+            >
+              <Image
+                source={{
+                  uri:
+                    item.foodImage,
+                }}
+                style={
+                  styles.image
+                }
+              />
+
+              <View
+                style={
+                  styles.info
+                }
+              >
+                <Text
+                  style={
+                    styles.foodName
+                  }
+                >
+                  {
+                    item.foodName
+                  }
+                </Text>
+
+                <Text
+                  style={
+                    styles.customer
+                  }
+                >
+                  Customer:{' '}
+                  {
+                    item.buyerName
+                  }
+                </Text>
+
+                <Text
+                  style={
+                    styles.price
+                  }
+                >
+                  N$
+                  {
+                    item.totalPrice
+                  }
+                </Text>
+
+                <Text
+                  style={
+                    styles.delivery
+                  }
+                >
+                  {
+                    item.deliveryMethod
+                  }
+                </Text>
+
+                <Text
+                  style={
+                    styles.status
+                  }
+                >
+                  {
+                    item.status
+                  }
+                </Text>
+
+                {next &&
+                  buttonText && (
+                    <TouchableOpacity
+                      style={
+                        styles.button
+                      }
+                      onPress={() =>
+                        updateStatus(
+                          item.id,
+                          next
+                        )
+                      }
+                    >
+                      <Text
+                        style={
+                          styles.buttonText
+                        }
+                      >
+                        {
+                          buttonText
+                        }
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+              </View>
+            </View>
+          );
+        }}
+      />
+    </View>
+  );
+}
+
+const styles =
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor:
+        '#fff',
+      paddingTop: 55,
+    },
+
+    title: {
+      fontSize: 28,
+      fontWeight: 'bold',
+      marginHorizontal: 20,
+      marginBottom: 20,
+    },
+
+    emptyContainer: {
+      marginTop: 120,
+      alignItems:
+        'center',
+    },
+
+    emptyText: {
+      fontSize: 18,
+      color: '#888',
+    },
+
+    card: {
+      backgroundColor:
+        '#fff',
+      marginHorizontal: 15,
+      marginBottom: 18,
+      borderRadius: 18,
+      overflow: 'hidden',
+      elevation: 3,
+    },
+
+    image: {
+      width: '100%',
+      height: 220,
+    },
+
+    info: {
+      padding: 15,
+    },
+
+    foodName: {
+      fontSize: 22,
+      fontWeight: 'bold',
+    },
+
+    customer: {
+      marginTop: 8,
+      color: '#555',
+      fontSize: 16,
+    },
+
+    price: {
+      marginTop: 8,
+      fontSize: 20,
+      fontWeight: 'bold',
+      color: '#ff6600',
+    },
+
+    delivery: {
+      marginTop: 8,
+      fontSize: 16,
+      color: '#444',
+    },
+
+    status: {
+      marginTop: 10,
+      fontSize: 17,
+      fontWeight: 'bold',
+      color: '#4CAF50',
+    },
+
+    button: {
+      backgroundColor:
+        '#ff6600',
+      marginTop: 18,
+      padding: 15,
+      borderRadius: 12,
+      alignItems: 'center',
+    },
+
+    buttonText: {
+      color: '#fff',
+      fontWeight: 'bold',
+      fontSize: 16,
+    },
+  });

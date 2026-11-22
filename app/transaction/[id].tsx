@@ -1,0 +1,1555 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import {
+  ZAMA_BANK_ACCOUNTS,
+  ZAMA_PAYMENTS_WHATSAPP_NUMBER,
+} from "../../constants/paymentDetails";
+import { useAuth } from "../../context/AuthContext";
+import { db } from "../../lib/firebase";
+
+type TransactionStatus =
+  | "awaiting_seller_response"
+  | "countered"
+  | "awaiting_buyer_response"
+  | "awaiting_payment"
+  | "payment_submitted"
+  | "paid_secure"
+  | "meetup_ready"
+  | "completed"
+  | "cancelled"
+  | "rejected";
+
+type PaymentStatus =
+  | "unpaid"
+  | "submitted"
+  | "paid"
+  | "failed"
+  | "refunded";
+
+type EscrowStatus =
+  | "not_funded"
+  | "held"
+  | "ready_to_release"
+  | "released";
+
+type MeetupStatus = "not_ready" | "ready" | "done";
+
+type Transaction = {
+  id: string;
+  productId: string;
+  productTitle: string;
+  productImage?: string | null;
+
+  buyerId: string;
+  buyerPhone: string;
+  sellerId: string;
+  sellerPhone: string;
+
+  listedPrice: number;
+  currentAmount: number;
+  buyerOfferAmount: number | null;
+  counterOfferAmount: number | null;
+  acceptedAmount: number | null;
+
+  mode: "buy_now" | "offer";
+  negotiationRound: number;
+  lastActionBy: "buyer" | "seller" | "admin";
+
+  status: TransactionStatus;
+  paymentStatus: PaymentStatus;
+  escrowStatus: EscrowStatus;
+  meetupStatus: MeetupStatus;
+
+  location?: string;
+
+  paymentMethod?: "cash" | "eft" | null;
+  deliveryMethod?: "pickup" | "delivery" | null;
+
+  canCounter: boolean;
+  canBuyerRespondToCounter: boolean;
+
+  paymentProvider?: "cash" | "eft" | null;
+  paymentReference?: string | null;
+  paymentSubmittedAt?: any;
+  devPaymentNote?: string | null;
+
+  qrCodeValue?: string | null;
+  sellerPin?: string | null;
+  qrExpiresAt?: number | null;
+};
+
+const MIN_COUNTER_PERCENT = 0.5;
+
+function generateMeetupQrValue(transactionId: string): string {
+  return `ZAMAQR-${transactionId}-${Date.now()}`;
+}
+
+function generateSellerPin(): string {
+  return Math.floor(1000 + Math.random() * 9000).toString();
+}
+
+function generatePaymentReference(transactionId: string): string {
+  return `ZAMA-${transactionId.slice(-6).toUpperCase()}`;
+}
+
+export default function TransactionDetailsScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { user } = useAuth();
+
+  const [transaction, setTransaction] = useState<Transaction | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [meetupLoading, setMeetupLoading] = useState(false);
+
+  const [counterAmount, setCounterAmount] = useState("");
+  const [paymentNote, setPaymentNote] = useState("");
+  const [manualQrValue, setManualQrValue] = useState("");
+
+  const [selectedPaymentMethod, setSelectedPaymentMethod] =
+    useState<"cash" | "eft" | null>(null);
+  const [selectedDeliveryMethod, setSelectedDeliveryMethod] =
+    useState<"pickup" | "delivery" | null>(null);
+  const [whatsappOpened, setWhatsappOpened] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+
+    const ref = doc(db, "transactions", String(id));
+    const unsubscribe = onSnapshot(
+      ref,
+      (snap) => {
+        if (snap.exists()) {
+          setTransaction({
+            id: snap.id,
+            ...(snap.data() as Omit<Transaction, "id">),
+          });
+        } else {
+          setTransaction(null);
+        }
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      }
+    );
+
+    return unsubscribe;
+  }, [id]);
+
+  const isSeller = !!user && !!transaction && user.uid === transaction.sellerId;
+  const isBuyer = !!user && !!transaction && user.uid === transaction.buyerId;
+
+  const statusLabel = useMemo(() => {
+    switch (transaction?.status) {
+      case "awaiting_seller_response":
+        return "Waiting for seller response";
+      case "countered":
+      case "awaiting_buyer_response":
+        return "Counter-offer sent";
+      case "awaiting_payment":
+        return "Agreed — waiting for payment";
+      case "payment_submitted":
+        return "Payment submitted — awaiting confirmation";
+      case "paid_secure":
+        return "Payment secured";
+      case "meetup_ready":
+        return "Ready for meetup";
+      case "completed":
+        return "Completed";
+      case "cancelled":
+        return "Cancelled";
+      case "rejected":
+        return "Rejected";
+      default:
+        return "Loading";
+    }
+  }, [transaction?.status]);
+
+  const getMinimumCounter = () => {
+    if (!transaction) return 0;
+    return Number(transaction.listedPrice) * MIN_COUNTER_PERCENT;
+  };
+
+  const amountDue =
+    transaction?.acceptedAmount ??
+    transaction?.currentAmount ??
+    transaction?.listedPrice ??
+    0;
+
+  const paymentReference = transaction
+    ? generatePaymentReference(transaction.id)
+    : "";
+
+  const safeUpdate = async (payload: Record<string, any>) => {
+    if (!transaction) return;
+    const ref = doc(db, "transactions", transaction.id);
+    await updateDoc(ref, {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  const handleAcceptOffer = async () => {
+    if (!transaction || !isSeller) return;
+
+    try {
+      setActionLoading(true);
+
+      const accepted = transaction.buyerOfferAmount ?? transaction.currentAmount;
+
+      await safeUpdate({
+        acceptedAmount: accepted,
+        currentAmount: accepted,
+        status: "awaiting_payment",
+        paymentStatus: "unpaid",
+        lastActionBy: "seller",
+        canCounter: false,
+        canBuyerRespondToCounter: false,
+      });
+
+      Alert.alert("Offer accepted", "The deal is now waiting for buyer payment.");
+    } catch {
+      Alert.alert("Error", "Could not accept the offer.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRejectOffer = async () => {
+    if (!transaction || !isSeller) return;
+
+    try {
+      setActionLoading(true);
+
+      await safeUpdate({
+        status: "rejected",
+        lastActionBy: "seller",
+        canCounter: false,
+        canBuyerRespondToCounter: false,
+      });
+
+      Alert.alert("Offer rejected", "The buyer's offer was rejected.");
+    } catch {
+      Alert.alert("Error", "Could not reject the offer.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCounterOffer = async () => {
+    if (!transaction || !isSeller) return;
+
+    const parsed = Number(counterAmount);
+
+    if (!counterAmount.trim() || Number.isNaN(parsed)) {
+      Alert.alert("Invalid amount", "Enter a valid counter-offer amount.");
+      return;
+    }
+
+    if (parsed <= 0) {
+      Alert.alert("Invalid amount", "Counter-offer must be greater than zero.");
+      return;
+    }
+
+    if (parsed > Number(transaction.listedPrice)) {
+      Alert.alert("Invalid amount", "Counter-offer cannot be above the listed price.");
+      return;
+    }
+
+    if (parsed < getMinimumCounter()) {
+      Alert.alert(
+        "Counter too low",
+        `Lowest allowed counter for now is N$ ${getMinimumCounter().toFixed(2)}`
+      );
+      return;
+    }
+
+    try {
+      setActionLoading(true);
+
+      await safeUpdate({
+        counterOfferAmount: parsed,
+        currentAmount: parsed,
+        status: "awaiting_buyer_response",
+        lastActionBy: "seller",
+        negotiationRound: Number(transaction.negotiationRound || 0) + 1,
+        canCounter: true,
+        canBuyerRespondToCounter: true,
+      });
+
+      setCounterAmount("");
+      Alert.alert("Counter-offer sent", "The buyer can now accept or reject it.");
+    } catch {
+      Alert.alert("Error", "Could not send counter-offer.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleBuyerAcceptCounter = async () => {
+    if (!transaction || !isBuyer) return;
+
+    try {
+      setActionLoading(true);
+
+      const accepted = transaction.counterOfferAmount ?? transaction.currentAmount;
+
+      await safeUpdate({
+        acceptedAmount: accepted,
+        currentAmount: accepted,
+        status: "awaiting_payment",
+        paymentStatus: "unpaid",
+        lastActionBy: "buyer",
+        canCounter: false,
+        canBuyerRespondToCounter: false,
+      });
+
+      Alert.alert("Counter accepted", "The deal is now waiting for payment.");
+    } catch {
+      Alert.alert("Error", "Could not accept counter-offer.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleBuyerRejectCounter = async () => {
+    if (!transaction || !isBuyer) return;
+
+    try {
+      setActionLoading(true);
+
+      await safeUpdate({
+        status: "cancelled",
+        lastActionBy: "buyer",
+        canCounter: false,
+        canBuyerRespondToCounter: false,
+      });
+
+      Alert.alert("Counter rejected", "This negotiation has been cancelled.");
+    } catch {
+      Alert.alert("Error", "Could not reject counter-offer.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCancelBuyNow = async () => {
+    if (!transaction || !isBuyer) return;
+
+    try {
+      setActionLoading(true);
+
+      await safeUpdate({
+        status: "cancelled",
+        lastActionBy: "buyer",
+      });
+
+      Alert.alert("Cancelled", "This purchase request has been cancelled.");
+    } catch {
+      Alert.alert("Error", "Could not cancel this request.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const openWhatsAppProof = async () => {
+    if (!transaction) return;
+
+    const message = encodeURIComponent(
+      `Hi Zama, I've made an EFT payment.\n\n` +
+        `Reference: ${paymentReference}\n` +
+        `Product: ${transaction.productTitle}\n` +
+        `Amount: N$ ${Number(amountDue).toFixed(2)}\n\n` +
+        `Attaching my proof of payment below.`
+    );
+
+    const url = `https://wa.me/${ZAMA_PAYMENTS_WHATSAPP_NUMBER}?text=${message}`;
+
+    try {
+      await Linking.openURL(url);
+      setWhatsappOpened(true);
+    } catch {
+      Alert.alert(
+        "Could not open WhatsApp",
+        "Please make sure WhatsApp is installed on this device."
+      );
+    }
+  };
+
+  const handleSubmitPayment = async () => {
+    if (!transaction || !isBuyer) return;
+
+    if (transaction.status !== "awaiting_payment") {
+      Alert.alert("Not ready", "This transaction is not ready for payment yet.");
+      return;
+    }
+
+    if (!selectedPaymentMethod) {
+      Alert.alert("Choose a payment method", "Select Cash or EFT to continue.");
+      return;
+    }
+
+    if (!selectedDeliveryMethod) {
+      Alert.alert("Choose a delivery method", "Select Pickup or Delivery to continue.");
+      return;
+    }
+
+    if (selectedDeliveryMethod === "delivery") {
+      Alert.alert(
+        "Delivery coming soon",
+        "Courier delivery isn't available yet — please choose In-Person Pickup for now."
+      );
+      return;
+    }
+
+    if (selectedPaymentMethod === "eft" && !whatsappOpened) {
+      Alert.alert(
+        "Send proof of payment first",
+        "Please tap \"Send Proof of Payment via WhatsApp\" before confirming."
+      );
+      return;
+    }
+
+    try {
+      setPaymentLoading(true);
+
+      if (selectedPaymentMethod === "cash") {
+        await safeUpdate({
+          status: "payment_submitted",
+          paymentStatus: "submitted",
+          paymentProvider: "cash",
+          paymentMethod: "cash",
+          deliveryMethod: "pickup",
+          paymentReference: `CASH-${transaction.id}-${Date.now()}`,
+          paymentSubmittedAt: serverTimestamp(),
+          devPaymentNote:
+            paymentNote.trim() || "Buyer confirmed cash payment arranged for pickup",
+          lastActionBy: "buyer",
+        });
+
+        Alert.alert(
+          "Confirmed",
+          "Seller can now confirm the cash payment once you meet up."
+        );
+      } else {
+        await safeUpdate({
+          status: "payment_submitted",
+          paymentStatus: "submitted",
+          paymentProvider: "eft",
+          paymentMethod: "eft",
+          deliveryMethod: "pickup",
+          paymentReference,
+          paymentSubmittedAt: serverTimestamp(),
+          devPaymentNote:
+            paymentNote.trim() || "Buyer submitted EFT proof of payment via WhatsApp",
+          lastActionBy: "buyer",
+        });
+
+        Alert.alert(
+          "Submitted",
+          "Zama will confirm your EFT payment once it's verified against our bank account. This usually happens during business hours."
+        );
+      }
+
+      setPaymentNote("");
+    } catch {
+      Alert.alert("Error", "Could not submit payment confirmation.");
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
+  const handleSellerConfirmCashPayment = async () => {
+    if (!transaction || !isSeller) return;
+
+    if (transaction.status !== "payment_submitted" || transaction.paymentMethod !== "cash") {
+      Alert.alert("Not ready", "There is no cash payment awaiting your confirmation.");
+      return;
+    }
+
+    try {
+      setPaymentLoading(true);
+
+      await safeUpdate({
+        status: "paid_secure",
+        paymentStatus: "paid",
+        escrowStatus: "held",
+        lastActionBy: "seller",
+      });
+
+      Alert.alert("Payment confirmed", "This deal is now payment secured.");
+    } catch {
+      Alert.alert("Error", "Could not confirm payment.");
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
+  const handleSellerRejectCashPayment = async () => {
+    if (!transaction || !isSeller) return;
+
+    if (transaction.status !== "payment_submitted" || transaction.paymentMethod !== "cash") {
+      Alert.alert("Not ready", "There is no cash payment to review.");
+      return;
+    }
+
+    try {
+      setPaymentLoading(true);
+
+      await safeUpdate({
+        status: "awaiting_payment",
+        paymentStatus: "failed",
+        escrowStatus: "not_funded",
+        lastActionBy: "seller",
+      });
+
+      Alert.alert("Payment rejected", "Buyer must submit payment again.");
+    } catch {
+      Alert.alert("Error", "Could not reject payment.");
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
+  const handlePrepareMeetup = async () => {
+    if (!transaction || !isSeller) return;
+
+    if (transaction.status !== "paid_secure") {
+      Alert.alert("Not ready", "Payment must be secured before meetup can be prepared.");
+      return;
+    }
+
+    try {
+      setMeetupLoading(true);
+
+      const qrCodeValue = generateMeetupQrValue(transaction.id);
+      const sellerPin = generateSellerPin();
+      const qrExpiresAt = Date.now() + 30 * 60 * 1000;
+
+      await safeUpdate({
+        qrCodeValue,
+        sellerPin,
+        qrExpiresAt,
+        meetupStatus: "ready",
+        status: "meetup_ready",
+        lastActionBy: "seller",
+      });
+
+      Alert.alert("Meetup ready", `PIN: ${sellerPin}`);
+    } catch {
+      Alert.alert("Error", "Could not prepare meetup.");
+    } finally {
+      setMeetupLoading(false);
+    }
+  };
+
+  const handleCompleteMeetupManually = async () => {
+    if (!transaction || !isBuyer) return;
+
+    if (!manualQrValue.trim()) {
+      Alert.alert("Missing QR value", "Enter the seller QR value.");
+      return;
+    }
+
+    if (transaction.status !== "meetup_ready") {
+      Alert.alert("Not ready", "Meetup has not been prepared yet.");
+      return;
+    }
+
+    if (transaction.qrCodeValue !== manualQrValue.trim()) {
+      Alert.alert("Invalid QR", "The QR value does not match.");
+      return;
+    }
+
+    if (
+      typeof transaction.qrExpiresAt === "number" &&
+      Date.now() > transaction.qrExpiresAt
+    ) {
+      Alert.alert("Expired", "This QR has expired.");
+      return;
+    }
+
+    try {
+      setMeetupLoading(true);
+
+      await safeUpdate({
+        status: "completed",
+        meetupStatus: "done",
+        escrowStatus: "ready_to_release",
+        lastActionBy: "buyer",
+      });
+
+      const productRef = doc(db, "products", transaction.productId);
+      await updateDoc(productRef, {
+        status: "sold",
+        isSold: true,
+        updatedAt: serverTimestamp(),
+      });
+
+      setManualQrValue("");
+      Alert.alert("Success", "Transaction completed successfully.");
+    } catch {
+      Alert.alert("Error", "Could not complete meetup.");
+    } finally {
+      setMeetupLoading(false);
+    }
+  };
+
+  const handleOpenScanner = () => {
+    if (!transaction?.qrCodeValue) {
+      Alert.alert("Missing QR", "QR value is not ready yet.");
+      return;
+    }
+
+    router.push({
+      pathname: "/scanner/[id]",
+      params: {
+        id: transaction.id,
+        expected: transaction.qrCodeValue,
+      },
+    });
+  };
+
+  if (loading) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: "#f8fafc",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <ActivityIndicator size="large" color="#2563eb" />
+      </View>
+    );
+  }
+
+  if (!transaction) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: "#f8fafc",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 20,
+        }}
+      >
+        <Text style={{ color: "#64748b" }}>Transaction not found.</Text>
+      </View>
+    );
+  }
+
+  const sellerCanRespond =
+    isSeller &&
+    transaction.status === "awaiting_seller_response" &&
+    transaction.mode === "offer";
+
+  const buyerCanRespondToCounter =
+    isBuyer &&
+    transaction.status === "awaiting_buyer_response" &&
+    transaction.canBuyerRespondToCounter;
+
+  const buyerCanCancelBuyNow =
+    isBuyer &&
+    transaction.mode === "buy_now" &&
+    transaction.status === "awaiting_payment";
+
+  const buyerCanSubmitPayment =
+    isBuyer &&
+    transaction.status === "awaiting_payment" &&
+    transaction.paymentStatus !== "paid";
+
+  const sellerCanReviewCashPayment =
+    isSeller &&
+    transaction.status === "payment_submitted" &&
+    transaction.paymentStatus === "submitted" &&
+    transaction.paymentMethod === "cash";
+
+  const waitingOnAdminEftReview =
+    transaction.status === "payment_submitted" &&
+    transaction.paymentStatus === "submitted" &&
+    transaction.paymentMethod === "eft";
+
+  const sellerCanPrepareMeetup =
+    isSeller &&
+    transaction.status === "paid_secure" &&
+    transaction.paymentStatus === "paid" &&
+    transaction.escrowStatus === "held";
+
+  const meetupPrepared =
+    transaction.status === "meetup_ready" &&
+    transaction.meetupStatus === "ready";
+
+  const buyerCanCompleteMeetup = isBuyer && meetupPrepared;
+
+  return (
+    <ScrollView
+      contentContainerStyle={{
+        padding: 18,
+        paddingBottom: 40,
+        backgroundColor: "#f8fafc",
+      }}
+    >
+      <View
+        style={{
+          backgroundColor: "#0f172a",
+          borderRadius: 20,
+          padding: 20,
+        }}
+      >
+        <Text style={{ color: "#cbd5e1", fontSize: 13 }}>Transaction Status</Text>
+        <Text
+          style={{
+            color: "#fff",
+            fontSize: 28,
+            fontWeight: "800",
+            marginTop: 8,
+          }}
+        >
+          {statusLabel}
+        </Text>
+        <Text style={{ color: "#94a3b8", marginTop: 10, lineHeight: 20 }}>
+          Pay by Cash on pickup, or by EFT with proof sent via WhatsApp —
+          both are real, working options today.
+        </Text>
+      </View>
+
+      <View
+        style={{
+          marginTop: 18,
+          backgroundColor: "#fff",
+          borderRadius: 18,
+          padding: 16,
+          borderWidth: 1,
+          borderColor: "#e5e7eb",
+        }}
+      >
+        <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          Product
+        </Text>
+        <Text style={{ marginTop: 12, color: "#0f172a", fontSize: 16 }}>
+          {transaction.productTitle}
+        </Text>
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          {transaction.location || "-"}
+        </Text>
+      </View>
+
+      <View
+        style={{
+          marginTop: 18,
+          backgroundColor: "#fff",
+          borderRadius: 18,
+          padding: 16,
+          borderWidth: 1,
+          borderColor: "#e5e7eb",
+        }}
+      >
+        <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          Deal Amounts
+        </Text>
+
+        <Text style={{ marginTop: 12, color: "#64748b" }}>
+          Listed Price:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            N$ {Number(transaction.listedPrice).toFixed(2)}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Buyer Offer:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            {transaction.buyerOfferAmount !== null
+              ? `N$ ${Number(transaction.buyerOfferAmount).toFixed(2)}`
+              : "-"}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Counter Offer:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            {transaction.counterOfferAmount !== null
+              ? `N$ ${Number(transaction.counterOfferAmount).toFixed(2)}`
+              : "-"}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Accepted Amount:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            {transaction.acceptedAmount !== null
+              ? `N$ ${Number(transaction.acceptedAmount).toFixed(2)}`
+              : "-"}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Current Amount:{" "}
+          <Text style={{ color: "#2563eb", fontWeight: "800" }}>
+            N$ {Number(transaction.currentAmount).toFixed(2)}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Amount Due:{" "}
+          <Text style={{ color: "#16a34a", fontWeight: "800" }}>
+            N$ {Number(amountDue).toFixed(2)}
+          </Text>
+        </Text>
+      </View>
+
+      <View
+        style={{
+          marginTop: 18,
+          backgroundColor: "#fff",
+          borderRadius: 18,
+          padding: 16,
+          borderWidth: 1,
+          borderColor: "#e5e7eb",
+        }}
+      >
+        <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          Secure Flow
+        </Text>
+
+        <Text style={{ marginTop: 12, color: "#64748b" }}>
+          Payment:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            {transaction.paymentStatus}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Escrow:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            {transaction.escrowStatus}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Meetup:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            {transaction.meetupStatus}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Payment Method:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            {transaction.paymentMethod || "-"}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Delivery Method:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            {transaction.deliveryMethod || "-"}
+          </Text>
+        </Text>
+
+        <Text style={{ marginTop: 8, color: "#64748b" }}>
+          Reference:{" "}
+          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            {transaction.paymentReference || "-"}
+          </Text>
+        </Text>
+
+        {transaction.devPaymentNote ? (
+          <Text style={{ marginTop: 8, color: "#64748b" }}>
+            Note:{" "}
+            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+              {transaction.devPaymentNote}
+            </Text>
+          </Text>
+        ) : null}
+      </View>
+
+      {sellerCanRespond && (
+        <View
+          style={{
+            marginTop: 18,
+            backgroundColor: "#fff",
+            borderRadius: 18,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: "#e5e7eb",
+          }}
+        >
+          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+            Seller Actions
+          </Text>
+
+          <TouchableOpacity
+            onPress={handleAcceptOffer}
+            disabled={actionLoading}
+            style={{
+              marginTop: 16,
+              height: 50,
+              borderRadius: 14,
+              backgroundColor: "#16a34a",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: actionLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+              Accept Offer
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleRejectOffer}
+            disabled={actionLoading}
+            style={{
+              marginTop: 12,
+              height: 50,
+              borderRadius: 14,
+              backgroundColor: "#dc2626",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: actionLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+              Reject Offer
+            </Text>
+          </TouchableOpacity>
+
+          <Text style={{ marginTop: 18, color: "#0f172a", fontWeight: "700" }}>
+            Or send a counter-offer
+          </Text>
+
+          <TextInput
+            value={counterAmount}
+            onChangeText={setCounterAmount}
+            placeholder="Enter counter-offer in N$"
+            keyboardType="numeric"
+            style={{
+              marginTop: 12,
+              borderWidth: 1,
+              borderColor: "#cbd5e1",
+              borderRadius: 14,
+              paddingHorizontal: 14,
+              height: 52,
+              color: "#0f172a",
+              backgroundColor: "#fff",
+            }}
+          />
+
+          <Text style={{ marginTop: 8, color: "#94a3b8", fontSize: 12 }}>
+            Lowest allowed counter for now: N$ {getMinimumCounter().toFixed(2)}
+          </Text>
+
+          <TouchableOpacity
+            onPress={handleCounterOffer}
+            disabled={actionLoading}
+            style={{
+              marginTop: 14,
+              height: 50,
+              borderRadius: 14,
+              backgroundColor: "#2563eb",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: actionLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+              Send Counter-Offer
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {buyerCanRespondToCounter && (
+        <View
+          style={{
+            marginTop: 18,
+            backgroundColor: "#fff",
+            borderRadius: 18,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: "#e5e7eb",
+          }}
+        >
+          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+            Buyer Actions
+          </Text>
+
+          <TouchableOpacity
+            onPress={handleBuyerAcceptCounter}
+            disabled={actionLoading}
+            style={{
+              marginTop: 16,
+              height: 50,
+              borderRadius: 14,
+              backgroundColor: "#16a34a",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: actionLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+              Accept Counter-Offer
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleBuyerRejectCounter}
+            disabled={actionLoading}
+            style={{
+              marginTop: 12,
+              height: 50,
+              borderRadius: 14,
+              backgroundColor: "#dc2626",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: actionLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+              Reject Counter-Offer
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {buyerCanSubmitPayment && (
+        <View
+          style={{
+            marginTop: 18,
+            backgroundColor: "#fff",
+            borderRadius: 18,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: "#e5e7eb",
+          }}
+        >
+          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+            Choose Payment Method
+          </Text>
+
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+            <TouchableOpacity
+              onPress={() => setSelectedPaymentMethod("cash")}
+              style={{
+                flex: 1,
+                height: 56,
+                borderRadius: 14,
+                borderWidth: 2,
+                borderColor:
+                  selectedPaymentMethod === "cash" ? "#0f172a" : "#e5e7eb",
+                backgroundColor:
+                  selectedPaymentMethod === "cash" ? "#0f172a" : "#fff",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontWeight: "700",
+                  color: selectedPaymentMethod === "cash" ? "#fff" : "#0f172a",
+                }}
+              >
+                Cash
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setSelectedPaymentMethod("eft")}
+              style={{
+                flex: 1,
+                height: 56,
+                borderRadius: 14,
+                borderWidth: 2,
+                borderColor:
+                  selectedPaymentMethod === "eft" ? "#0f172a" : "#e5e7eb",
+                backgroundColor:
+                  selectedPaymentMethod === "eft" ? "#0f172a" : "#fff",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontWeight: "700",
+                  color: selectedPaymentMethod === "eft" ? "#fff" : "#0f172a",
+                }}
+              >
+                EFT (Bank Transfer)
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {selectedPaymentMethod === "eft" && (
+            <View
+              style={{
+                marginTop: 16,
+                backgroundColor: "#f8fafc",
+                borderRadius: 14,
+                padding: 14,
+              }}
+            >
+              <Text style={{ fontWeight: "700", color: "#0f172a", marginBottom: 8 }}>
+                Pay N$ {Number(amountDue).toFixed(2)} to one of these accounts:
+              </Text>
+
+              {ZAMA_BANK_ACCOUNTS.map((account) => (
+                <View
+                  key={account.bankName}
+                  style={{
+                    backgroundColor: "#fff",
+                    borderRadius: 12,
+                    padding: 12,
+                    marginBottom: 10,
+                    borderWidth: 1,
+                    borderColor: "#e5e7eb",
+                  }}
+                >
+                  <Text style={{ fontWeight: "800", color: "#0f172a" }}>
+                    {account.bankName}
+                  </Text>
+                  <Text style={{ marginTop: 4, color: "#64748b" }}>
+                    Account Holder: {account.accountHolder}
+                  </Text>
+                  <Text style={{ marginTop: 2, color: "#64748b" }}>
+                    Account Number: {account.accountNumber}
+                  </Text>
+                  <Text style={{ marginTop: 2, color: "#64748b" }}>
+                    Branch Code: {account.branchCode}
+                  </Text>
+                </View>
+              ))}
+
+              <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+                Use this as your payment reference:
+              </Text>
+              <Text
+                style={{
+                  marginTop: 4,
+                  fontSize: 18,
+                  fontWeight: "900",
+                  color: "#2563eb",
+                }}
+              >
+                {paymentReference}
+              </Text>
+
+              <TouchableOpacity
+                onPress={openWhatsAppProof}
+                style={{
+                  marginTop: 14,
+                  height: 52,
+                  borderRadius: 14,
+                  backgroundColor: "#16a34a",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexDirection: "row",
+                  gap: 8,
+                }}
+              >
+                <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+                  {whatsappOpened
+                    ? "WhatsApp Opened ✓ — Send Again"
+                    : "Already Paid? Send Proof via WhatsApp"}
+                </Text>
+              </TouchableOpacity>
+
+              <Text style={{ marginTop: 10, color: "#94a3b8", fontSize: 12, lineHeight: 17 }}>
+                This opens WhatsApp with your reference pre-filled. Attach a
+                screenshot of your payment there, then come back and tap
+                Confirm below.
+              </Text>
+            </View>
+          )}
+
+          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a", marginTop: 20 }}>
+            Choose Delivery Method
+          </Text>
+
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+            <TouchableOpacity
+              onPress={() => setSelectedDeliveryMethod("pickup")}
+              style={{
+                flex: 1,
+                height: 56,
+                borderRadius: 14,
+                borderWidth: 2,
+                borderColor:
+                  selectedDeliveryMethod === "pickup" ? "#0f172a" : "#e5e7eb",
+                backgroundColor:
+                  selectedDeliveryMethod === "pickup" ? "#0f172a" : "#fff",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontWeight: "700",
+                  color: selectedDeliveryMethod === "pickup" ? "#fff" : "#0f172a",
+                }}
+              >
+                In-Person Pickup
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() =>
+                Alert.alert(
+                  "Coming soon",
+                  "Delivery isn't available yet — planning NamPost for long-distance and Yango for local delivery."
+                )
+              }
+              style={{
+                flex: 1,
+                height: 56,
+                borderRadius: 14,
+                borderWidth: 2,
+                borderColor: "#e5e7eb",
+                backgroundColor: "#f3f4f6",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontWeight: "700", color: "#9ca3af" }}>
+                Delivery (Coming Soon)
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <TextInput
+            value={paymentNote}
+            onChangeText={setPaymentNote}
+            placeholder="Optional note for the seller"
+            style={{
+              marginTop: 16,
+              borderWidth: 1,
+              borderColor: "#cbd5e1",
+              borderRadius: 14,
+              paddingHorizontal: 14,
+              height: 52,
+              color: "#0f172a",
+              backgroundColor: "#fff",
+            }}
+          />
+
+          <TouchableOpacity
+            onPress={handleSubmitPayment}
+            disabled={paymentLoading}
+            style={{
+              marginTop: 16,
+              height: 52,
+              borderRadius: 14,
+              backgroundColor: "#0f172a",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: paymentLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+              {paymentLoading ? "Confirming..." : "Confirm Payment"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {sellerCanReviewCashPayment && (
+        <View
+          style={{
+            marginTop: 18,
+            backgroundColor: "#fff",
+            borderRadius: 18,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: "#e5e7eb",
+          }}
+        >
+          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+            Seller Payment Review
+          </Text>
+
+          <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+            Buyer has confirmed cash payment. Confirm it once received to continue to meetup.
+          </Text>
+
+          <TouchableOpacity
+            onPress={handleSellerConfirmCashPayment}
+            disabled={paymentLoading}
+            style={{
+              marginTop: 16,
+              height: 50,
+              borderRadius: 14,
+              backgroundColor: "#16a34a",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: paymentLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+              Confirm Payment
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleSellerRejectCashPayment}
+            disabled={paymentLoading}
+            style={{
+              marginTop: 12,
+              height: 50,
+              borderRadius: 14,
+              backgroundColor: "#dc2626",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: paymentLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+              Reject Payment
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {waitingOnAdminEftReview && (
+        <View
+          style={{
+            marginTop: 18,
+            backgroundColor: "#fffbeb",
+            borderRadius: 18,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: "#fde68a",
+          }}
+        >
+          <Text style={{ fontSize: 16, fontWeight: "700", color: "#92400e" }}>
+            Waiting for Zama to confirm this EFT payment
+          </Text>
+          <Text style={{ marginTop: 8, color: "#92400e", lineHeight: 20 }}>
+            Zama checks the bank account and will confirm shortly. Neither
+            the buyer nor the seller needs to do anything else right now.
+          </Text>
+        </View>
+      )}
+
+      {sellerCanPrepareMeetup && (
+        <View
+          style={{
+            marginTop: 18,
+            backgroundColor: "#fff",
+            borderRadius: 18,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: "#e5e7eb",
+          }}
+        >
+          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+            Seller Meetup Control
+          </Text>
+
+          <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+            Prepare the meetup only when you are ready to meet the buyer in person.
+          </Text>
+
+          <TouchableOpacity
+            onPress={handlePrepareMeetup}
+            disabled={meetupLoading}
+            style={{
+              marginTop: 16,
+              height: 52,
+              borderRadius: 14,
+              backgroundColor: "#7c3aed",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: meetupLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+              {meetupLoading ? "Preparing..." : "Prepare Meetup"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {meetupPrepared && (
+        <View
+          style={{
+            marginTop: 18,
+            backgroundColor: "#fff",
+            borderRadius: 18,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: "#e5e7eb",
+          }}
+        >
+          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+            Meetup Ready
+          </Text>
+
+          <Text style={{ marginTop: 10, color: "#64748b" }}>
+            QR Value:{" "}
+            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+              {transaction.qrCodeValue || "-"}
+            </Text>
+          </Text>
+
+          <Text style={{ marginTop: 8, color: "#64748b" }}>
+            Seller PIN:{" "}
+            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+              {transaction.sellerPin || "-"}
+            </Text>
+          </Text>
+
+          <Text style={{ marginTop: 8, color: "#64748b" }}>
+            Expires At:{" "}
+            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+              {transaction.qrExpiresAt
+                ? new Date(transaction.qrExpiresAt).toLocaleString()
+                : "-"}
+            </Text>
+          </Text>
+        </View>
+      )}
+
+      {buyerCanCompleteMeetup && (
+        <>
+          <View
+            style={{
+              marginTop: 18,
+              backgroundColor: "#fff",
+              borderRadius: 18,
+              padding: 16,
+              borderWidth: 1,
+              borderColor: "#e5e7eb",
+            }}
+          >
+            <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+              Buyer QR Scanner
+            </Text>
+
+            <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+              Scan the seller QR in person to complete the transaction.
+            </Text>
+
+            <TouchableOpacity
+              onPress={handleOpenScanner}
+              style={{
+                marginTop: 16,
+                height: 52,
+                borderRadius: 14,
+                backgroundColor: "#2563eb",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+                Open QR Scanner
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View
+            style={{
+              marginTop: 18,
+              backgroundColor: "#fff",
+              borderRadius: 18,
+              padding: 16,
+              borderWidth: 1,
+              borderColor: "#e5e7eb",
+            }}
+          >
+            <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+              Buyer Manual Fallback
+            </Text>
+
+            <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+              If scanning fails, type the seller QR value below.
+            </Text>
+
+            <TextInput
+              value={manualQrValue}
+              onChangeText={setManualQrValue}
+              placeholder="Paste or type seller QR value"
+              style={{
+                marginTop: 14,
+                borderWidth: 1,
+                borderColor: "#cbd5e1",
+                borderRadius: 14,
+                paddingHorizontal: 14,
+                height: 52,
+                color: "#0f172a",
+                backgroundColor: "#fff",
+              }}
+            />
+
+            <TouchableOpacity
+              onPress={handleCompleteMeetupManually}
+              disabled={meetupLoading}
+              style={{
+                marginTop: 16,
+                height: 52,
+                borderRadius: 14,
+                backgroundColor: "#16a34a",
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: meetupLoading ? 0.7 : 1,
+              }}
+            >
+              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+                {meetupLoading ? "Completing..." : "Complete Meetup Manually"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
+
+      {buyerCanCancelBuyNow && (
+        <View
+          style={{
+            marginTop: 18,
+            backgroundColor: "#fff",
+            borderRadius: 18,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: "#e5e7eb",
+          }}
+        >
+          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+            Buyer Control
+          </Text>
+
+          <TouchableOpacity
+            onPress={handleCancelBuyNow}
+            disabled={actionLoading}
+            style={{
+              marginTop: 16,
+              height: 50,
+              borderRadius: 14,
+              backgroundColor: "#dc2626",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: actionLoading ? 0.7 : 1,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+              Cancel Purchase Request
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </ScrollView>
+  );
+}

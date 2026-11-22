@@ -1,0 +1,87 @@
+import {
+    BeVietnamPro_400Regular,
+    BeVietnamPro_600SemiBold,
+    BeVietnamPro_700Bold,
+    useFonts,
+} from "@expo-google-fonts/be-vietnam-pro";
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { useCallback, useEffect, useState } from "react";
+import { View } from "react-native";
+
+import { Brand } from "../constants/brand";
+import { AuthProvider } from "../context/AuthContext";
+import { FavoriteFoodProvider } from "../context/FavoriteFoodContext";
+import { FoodChatProvider } from "../context/FoodChatContext";
+import { FoodProvider } from "../context/FoodContext";
+import { FoodOrderProvider } from "../context/FoodOrderContext";
+import { SellerWalletProvider } from "../context/SellerWalletContext";
+
+// Keep the native splash screen up until fonts have loaded, so there's
+// no flash of unstyled/system-font text on cold start.
+SplashScreen.preventAutoHideAsync().catch(() => {
+  // no-op: safe to ignore if it was already prevented
+});
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    BeVietnamPro_400Regular,
+    BeVietnamPro_600SemiBold,
+    BeVietnamPro_700Bold,
+  });
+
+  const [appIsReady, setAppIsReady] = useState(false);
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) {
+      setAppIsReady(true);
+    }
+  }, [fontsLoaded, fontError]);
+
+  const onLayoutRootView = useCallback(async () => {
+    if (appIsReady) {
+      await SplashScreen.hideAsync();
+    }
+  }, [appIsReady]);
+
+  if (!appIsReady) {
+    return null;
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: Brand.color.background }} onLayout={onLayoutRootView}>
+      <AuthProvider>
+        <FoodProvider>
+          <FavoriteFoodProvider>
+            <FoodOrderProvider>
+              <SellerWalletProvider>
+                <FoodChatProvider>
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                    }}
+                  >
+                    <Stack.Screen name="splash" />
+                    <Stack.Screen name="auth/login" />
+                    <Stack.Screen name="auth/register" />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="product/[id]" />
+                    <Stack.Screen name="transaction/[id]" />
+                    <Stack.Screen name="food/[id]" />
+                    <Stack.Screen name="upload-food" />
+                    <Stack.Screen name="food-orders" />
+                    <Stack.Screen name="seller-food-orders" />
+                    <Stack.Screen name="seller-wallet" />
+                    <Stack.Screen name="food-chat/[orderId]" />
+                    <Stack.Screen name="food-reviews/[id]" />
+                    <Stack.Screen name="legal/[doc]" />
+                  </Stack>
+                </FoodChatProvider>
+              </SellerWalletProvider>
+            </FoodOrderProvider>
+          </FavoriteFoodProvider>
+        </FoodProvider>
+      </AuthProvider>
+    </View>
+  );
+}

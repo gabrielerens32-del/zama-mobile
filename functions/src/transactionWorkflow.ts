@@ -235,6 +235,8 @@ export function createTransactionWorkflow(db: Firestore) {
           status: "meetup_ready",
           meetupStatus: "ready",
           qrExpiresAt: expiresAt,
+          qrCodeValue: FieldValue.delete(),
+          sellerPin: FieldValue.delete(),
           lastActionBy: "seller",
           updatedAt: FieldValue.serverTimestamp(),
         });

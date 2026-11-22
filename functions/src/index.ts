@@ -174,130 +174,35 @@ export const verifyOtp = onCall(async (request) => {
   return { token, uid: userRecord.uid };
 });
 
-export const createPayment = functions.https.onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    try {
-      const { productId, buyerId, sellerId, amount } = req.body;
-
-      const paymentRef = `ZAMA-${Date.now()}`;
-
-      await db.collection("transactions").doc(paymentRef).set({
-        productId,
-        buyerId,
-        sellerId,
-        amount,
-        status: "pending",
-        meetupStatus: "not_started",
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-
-      res.status(200).json({
-        success: true,
-        paymentRef,
-        message: "Payment session created",
-      });
-    } catch (error) {
-      console.error("createPayment error:", error);
-      res.status(500).json({
-        success: false,
-        error: "Failed to create payment",
-      });
-    }
-  });
-});
-
-export const confirmPayment = functions.https.onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    try {
-      const { paymentRef } = req.body;
-
-      await db.collection("transactions").doc(paymentRef).update({
-        status: "paid",
-      });
-
-      res.status(200).json({
-        success: true,
-        message: "Payment confirmed",
-      });
-    } catch (error) {
-      console.error("confirmPayment error:", error);
-      res.status(500).json({
-        success: false,
-        error: "Payment confirmation failed",
-      });
-    }
-  });
-});
-
-export const generateMeetupCode = functions.https.onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    try {
-      const { paymentRef } = req.body;
-
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
-
-      await db.collection("transactions").doc(paymentRef).update({
-        meetupCode: code,
-        meetupStatus: "waiting",
-      });
-
-      res.status(200).json({
-        success: true,
-        code,
-      });
-    } catch (error) {
-      console.error("generateMeetupCode error:", error);
-      res.status(500).json({
-        success: false,
-        error: "Failed to generate meetup code",
-      });
-    }
-  });
-});
-
-export const verifyMeetup = functions.https.onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    try {
-      const { paymentRef, code } = req.body;
-
-      const doc = await db.collection("transactions").doc(paymentRef).get();
-
-      if (!doc.exists) {
-        res.status(404).json({
-          success: false,
-          error: "Transaction not found",
-        });
+/**
+ * These legacy HTTP endpoints had no Firebase Authentication checks and
+ * allowed callers to create/confirm transactions or complete meetups by
+ * supplying document IDs. They are intentionally retired. The app's
+ * current transaction screens use authenticated Firestore access; payment
+ * and meetup transitions will be moved to authenticated, validated callable
+ * functions before any replacement endpoints are enabled.
+ */
+function retiredLegacyEndpoint() {
+  return functions.https.onRequest((req, res) => {
+    corsHandler(req, res, () => {
+      if (req.method === "OPTIONS") {
+        res.status(204).send("");
         return;
       }
 
-      const data = doc.data();
-
-      if (!data || data.meetupCode !== code) {
-        res.status(400).json({
-          success: false,
-          error: "Invalid code",
-        });
-        return;
-      }
-
-      await db.collection("transactions").doc(paymentRef).update({
-        status: "completed",
-        meetupStatus: "done",
-      });
-
-      res.status(200).json({
-        success: true,
-        message: "Transaction completed",
-      });
-    } catch (error) {
-      console.error("verifyMeetup error:", error);
-      res.status(500).json({
+      res.set("Cache-Control", "no-store");
+      res.status(410).json({
         success: false,
-        error: "Verification failed",
+        error: "This legacy endpoint has been retired. Use the authenticated Zama transaction workflow.",
       });
-    }
+    });
   });
-});
+}
+
+export const createPayment = retiredLegacyEndpoint();
+export const confirmPayment = retiredLegacyEndpoint();
+export const generateMeetupCode = retiredLegacyEndpoint();
+export const verifyMeetup = retiredLegacyEndpoint();
 
 /**
  * Phone numbers are never stored in publicly readable documents. When a

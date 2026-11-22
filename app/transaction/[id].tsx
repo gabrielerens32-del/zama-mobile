@@ -398,10 +398,10 @@ export default function TransactionDetailsScreen() {
 
       if (selectedPaymentMethod === "cash") {
         await runAction("submitPayment", {
-        paymentMethod: selectedPaymentMethod,
-        deliveryMethod: "pickup",
-        paymentNote: paymentNote.trim(),
-      });
+          paymentMethod: selectedPaymentMethod,
+          deliveryMethod: "pickup",
+          paymentNote: paymentNote.trim(),
+        });
 
         Alert.alert(
           "Confirmed",
@@ -599,9 +599,11 @@ export default function TransactionDetailsScreen() {
 
   const sellerCanPrepareMeetup =
     isSeller &&
-    transaction.status === "paid_secure" &&
     transaction.paymentStatus === "paid" &&
-    transaction.escrowStatus === "held";
+    transaction.escrowStatus === "held" &&
+    (transaction.status === "paid_secure" ||
+      (transaction.status === "meetup_ready" &&
+        (!transaction.qrExpiresAt || Date.now() > transaction.qrExpiresAt)));
 
   const meetupPrepared =
     transaction.status === "meetup_ready" &&

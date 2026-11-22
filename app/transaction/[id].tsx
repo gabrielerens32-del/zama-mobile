@@ -85,20 +85,10 @@ type Transaction = {
   paymentSubmittedAt?: any;
   devPaymentNote?: string | null;
 
-  qrCodeValue?: string | null;
-  sellerPin?: string | null;
   qrExpiresAt?: number | null;
 };
 
 const MIN_COUNTER_PERCENT = 0.5;
-
-function generateMeetupQrValue(transactionId: string): string {
-  return `ZAMAQR-${transactionId}-${Date.now()}`;
-}
-
-function generateSellerPin(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
-}
 
 function generatePaymentReference(transactionId: string): string {
   return `ZAMA-${transactionId.slice(-6).toUpperCase()}`;
@@ -229,8 +219,6 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      const accepted = transaction.buyerOfferAmount ?? transaction.currentAmount;
-
       await runAction("acceptOffer");
 
       Alert.alert("Offer accepted", "The deal is now waiting for buyer payment.");
@@ -304,8 +292,6 @@ export default function TransactionDetailsScreen() {
 
     try {
       setActionLoading(true);
-
-      const accepted = transaction.counterOfferAmount ?? transaction.currentAmount;
 
       await runAction("acceptCounter");
 

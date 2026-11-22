@@ -77,8 +77,6 @@ type Transaction = {
   paymentReference?: string | null;
   devPaymentNote?: string | null;
 
-  qrCodeValue?: string | null;
-  sellerPin?: string | null;
   qrExpiresAt?: number | null;
 
   createdAt?: any;

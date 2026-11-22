@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -17,6 +17,7 @@ import {
 } from "../../constants/paymentDetails";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
+import { fetchMeetupCredentials, runTransactionAction } from "../../lib/transactionActions";
 
 type TransactionStatus =
   | "awaiting_seller_response"
@@ -117,6 +118,7 @@ export default function TransactionDetailsScreen() {
   const [counterAmount, setCounterAmount] = useState("");
   const [paymentNote, setPaymentNote] = useState("");
   const [manualQrValue, setManualQrValue] = useState("");
+  const [meetupCredentials, setMeetupCredentials] = useState<{ qrCodeValue: string; sellerPin: string; qrExpiresAt: number } | null>(null);
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] =
     useState<"cash" | "eft" | null>(null);
@@ -193,13 +195,9 @@ export default function TransactionDetailsScreen() {
     ? generatePaymentReference(transaction.id)
     : "";
 
-  const safeUpdate = async (payload: Record<string, any>) => {
+  const runAction = async (action: string, extra: Record<string, unknown> = {}) => {
     if (!transaction) return;
-    const ref = doc(db, "transactions", transaction.id);
-    await updateDoc(ref, {
-      ...payload,
-      updatedAt: serverTimestamp(),
-    });
+    await runTransactionAction(action, transaction.id, extra);
   };
 
   const handleAcceptOffer = async () => {

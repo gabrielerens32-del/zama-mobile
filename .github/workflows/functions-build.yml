@@ -1,0 +1,35 @@
+name: Firebase Functions TypeScript Build
+
+on:
+  push:
+    branches:
+      - security/transaction-server-workflow
+    paths:
+      - "functions/**"
+      - ".github/workflows/functions-build.yml"
+  pull_request:
+    paths:
+      - "functions/**"
+      - ".github/workflows/functions-build.yml"
+
+jobs:
+  build-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Install Functions dependencies
+        run: npm ci
+        working-directory: functions
+
+      - name: Build Cloud Functions
+        run: npm run build
+        working-directory: functions

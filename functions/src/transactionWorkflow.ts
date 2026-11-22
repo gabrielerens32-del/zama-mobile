@@ -343,8 +343,8 @@ export function createTransactionWorkflow(db: Firestore) {
           }
           const amount = validAmount(
             request.data?.amount,
-            Number(data.listedPrice) * MIN_NEGOTIATION_PERCENT,
-            Number(data.listedPrice)
+            listedPriceFor(data) * MIN_NEGOTIATION_PERCENT,
+            listedPriceFor(data)
           );
           firestoreTransaction.update(transactionRef, {
             counterOfferAmount: amount,
@@ -366,8 +366,8 @@ export function createTransactionWorkflow(db: Firestore) {
           }
           const amount = validAmount(
             data.counterOfferAmount ?? data.currentAmount,
-            Number(data.listedPrice) * MIN_NEGOTIATION_PERCENT,
-            Number(data.listedPrice)
+            listedPriceFor(data) * MIN_NEGOTIATION_PERCENT,
+            listedPriceFor(data)
           );
           firestoreTransaction.update(transactionRef, {
             acceptedAmount: amount,

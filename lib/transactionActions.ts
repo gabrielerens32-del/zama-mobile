@@ -18,7 +18,7 @@ export async function runTransactionAction(
     TransactionActionResult
   >(functions, "manageTransaction");
 
-  const result = await callable({ action, transactionId, ...extra });
+  const result = await callable({ ...extra, action, transactionId });
   return result.data;
 }
 

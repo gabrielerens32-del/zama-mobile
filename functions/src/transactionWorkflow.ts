@@ -289,9 +289,6 @@ export function createTransactionWorkflow(db: Firestore) {
         throw new HttpsError("not-found", "Transaction not found.");
       }
       const data = transactionSnap.data()!;
-      const isBuyer = data.buyerId === uid;
-      const isSeller = data.sellerId === uid;
-
       switch (action) {
         case "acceptOffer": {
           requireParticipant(uid, data, "seller");
@@ -480,7 +477,7 @@ export function createTransactionWorkflow(db: Firestore) {
         }
 
         case "approveEft": {
-          if (!adminAction || !isBuyer && !isSeller && !adminAction) {
+          if (!adminAction) {
             throw new HttpsError("permission-denied", "Administrator access is required.");
           }
           if (
@@ -501,7 +498,7 @@ export function createTransactionWorkflow(db: Firestore) {
         }
 
         case "rejectEft": {
-          if (!adminAction || !isBuyer && !isSeller && !adminAction) {
+          if (!adminAction) {
             throw new HttpsError("permission-denied", "Administrator access is required.");
           }
           if (

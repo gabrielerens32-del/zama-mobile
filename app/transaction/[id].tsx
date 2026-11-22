@@ -154,6 +154,29 @@ export default function TransactionDetailsScreen() {
   const isSeller = !!user && !!transaction && user.uid === transaction.sellerId;
   const isBuyer = !!user && !!transaction && user.uid === transaction.buyerId;
 
+  useEffect(() => {
+    let active = true;
+
+    if (!transaction || !isSeller || transaction.status !== "meetup_ready") {
+      setMeetupCredentials(null);
+      return () => {
+        active = false;
+      };
+    }
+
+    fetchMeetupCredentials(transaction.id)
+      .then((credentials) => {
+        if (active) setMeetupCredentials(credentials);
+      })
+      .catch(() => {
+        if (active) setMeetupCredentials(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [transaction?.id, transaction?.status, isSeller]);
+
   const statusLabel = useMemo(() => {
     switch (transaction?.status) {
       case "awaiting_seller_response":
@@ -399,17 +422,10 @@ export default function TransactionDetailsScreen() {
           "Seller can now confirm the cash payment once you meet up."
         );
       } else {
-        await safeUpdate({
-          status: "payment_submitted",
-          paymentStatus: "submitted",
-          paymentProvider: "eft",
+        await runAction("submitPayment", {
           paymentMethod: "eft",
           deliveryMethod: "pickup",
-          paymentReference,
-          paymentSubmittedAt: serverTimestamp(),
-          devPaymentNote:
-            paymentNote.trim() || "Buyer submitted EFT proof of payment via WhatsApp",
-          lastActionBy: "buyer",
+          paymentNote: paymentNote.trim(),
         });
 
         Alert.alert(
@@ -479,20 +495,17 @@ export default function TransactionDetailsScreen() {
     try {
       setMeetupLoading(true);
 
-      const qrCodeValue = generateMeetupQrValue(transaction.id);
-      const sellerPin = generateSellerPin();
-      const qrExpiresAt = Date.now() + 30 * 60 * 1000;
-
-      await safeUpdate({
-        qrCodeValue,
-        sellerPin,
-        qrExpiresAt,
-        meetupStatus: "ready",
-        status: "meetup_ready",
-        lastActionBy: "seller",
+      const credentials = await runTransactionAction("prepareMeetup", transaction.id);
+      if (!credentials.qrCodeValue || !credentials.sellerPin || !credentials.qrExpiresAt) {
+        throw new Error("Meetup credentials were not returned.");
+      }
+      setMeetupCredentials({
+        qrCodeValue: credentials.qrCodeValue,
+        sellerPin: credentials.sellerPin,
+        qrExpiresAt: credentials.qrExpiresAt,
       });
 
-      Alert.alert("Meetup ready", `PIN: ${sellerPin}`);
+      Alert.alert("Meetup ready", `PIN: ${credentials.sellerPin}`);
     } catch {
       Alert.alert("Error", "Could not prepare meetup.");
     } finally {
@@ -513,35 +526,10 @@ export default function TransactionDetailsScreen() {
       return;
     }
 
-    if (transaction.qrCodeValue !== manualQrValue.trim()) {
-      Alert.alert("Invalid QR", "The QR value does not match.");
-      return;
-    }
-
-    if (
-      typeof transaction.qrExpiresAt === "number" &&
-      Date.now() > transaction.qrExpiresAt
-    ) {
-      Alert.alert("Expired", "This QR has expired.");
-      return;
-    }
-
     try {
       setMeetupLoading(true);
 
-      await safeUpdate({
-        status: "completed",
-        meetupStatus: "done",
-        escrowStatus: "ready_to_release",
-        lastActionBy: "buyer",
-      });
-
-      const productRef = doc(db, "products", transaction.productId);
-      await updateDoc(productRef, {
-        status: "sold",
-        isSold: true,
-        updatedAt: serverTimestamp(),
-      });
+      await runAction("completeMeetup", { qrValue: manualQrValue.trim() });
 
       setManualQrValue("");
       Alert.alert("Success", "Transaction completed successfully.");
@@ -553,17 +541,11 @@ export default function TransactionDetailsScreen() {
   };
 
   const handleOpenScanner = () => {
-    if (!transaction?.qrCodeValue) {
-      Alert.alert("Missing QR", "QR value is not ready yet.");
-      return;
-    }
+    if (!transaction) return;
 
     router.push({
       pathname: "/scanner/[id]",
-      params: {
-        id: transaction.id,
-        expected: transaction.qrCodeValue,
-      },
+      params: { id: transaction.id },
     });
   };
 
@@ -1328,7 +1310,7 @@ export default function TransactionDetailsScreen() {
         </View>
       )}
 
-      {meetupPrepared && (
+      {meetupPrepared && isSeller && (
         <View
           style={{
             marginTop: 18,
@@ -1346,14 +1328,14 @@ export default function TransactionDetailsScreen() {
           <Text style={{ marginTop: 10, color: "#64748b" }}>
             QR Value:{" "}
             <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-              {transaction.qrCodeValue || "-"}
+              {meetupCredentials?.qrCodeValue || "Loading..."}
             </Text>
           </Text>
 
           <Text style={{ marginTop: 8, color: "#64748b" }}>
             Seller PIN:{" "}
             <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-              {transaction.sellerPin || "-"}
+              {meetupCredentials?.sellerPin || "Loading..."}
             </Text>
           </Text>
 

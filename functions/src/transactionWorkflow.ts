@@ -54,6 +54,12 @@ function validAmount(value: unknown, minimum: number, maximum: number): number {
   return amount;
 }
 
+function assertListingAvailable(product: DocumentData | undefined, sellerId: string): void {
+  if (!product || product.sellerId !== sellerId || product.isSold === true || product.status !== "active") {
+    throw new HttpsError("failed-precondition", "This listing is no longer available.");
+  }
+}
+
 export function createTransactionWorkflow(db: Firestore) {
   const createMarketplaceTransaction = onCall(async (request) => {
     if (!request.auth) {
@@ -460,6 +466,10 @@ export function createTransactionWorkflow(db: Firestore) {
           if (deliveryMethod !== "pickup") {
             throw new HttpsError("failed-precondition", "Only in-person pickup is currently available.");
           }
+          const productRef = db.collection("products").doc(String(data.productId || ""));
+          const productSnap = await firestoreTransaction.get(productRef);
+          assertListingAvailable(productSnap.data(), String(data.sellerId || ""));
+
           const note = typeof request.data?.paymentNote === "string"
             ? request.data.paymentNote.trim().slice(0, 300)
             : "";
@@ -492,6 +502,10 @@ export function createTransactionWorkflow(db: Firestore) {
           ) {
             throw new HttpsError("failed-precondition", "There is no cash payment awaiting your confirmation.");
           }
+          const productRef = db.collection("products").doc(String(data.productId || ""));
+          const productSnap = await firestoreTransaction.get(productRef);
+          assertListingAvailable(productSnap.data(), String(data.sellerId || ""));
+
           firestoreTransaction.update(transactionRef, {
             status: "paid_secure",
             paymentStatus: "paid",
@@ -532,6 +546,10 @@ export function createTransactionWorkflow(db: Firestore) {
           ) {
             throw new HttpsError("failed-precondition", "This EFT payment is not awaiting review.");
           }
+          const productRef = db.collection("products").doc(String(data.productId || ""));
+          const productSnap = await firestoreTransaction.get(productRef);
+          assertListingAvailable(productSnap.data(), String(data.sellerId || ""));
+
           firestoreTransaction.update(transactionRef, {
             status: "paid_secure",
             paymentStatus: "paid",

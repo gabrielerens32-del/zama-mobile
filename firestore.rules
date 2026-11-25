@@ -53,8 +53,10 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.sellerId == request.auth.uid;
-      allow update: if isOwner(resource.data.sellerId)
+      allow update: if (isOwner(resource.data.sellerId)
+            && request.resource.data.sellerId == resource.data.sellerId)
         || (isSignedIn()
+            && request.resource.data.sellerId == resource.data.sellerId
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['reviewList', 'rating', 'reviews']));
       allow delete: if isOwner(resource.data.sellerId);

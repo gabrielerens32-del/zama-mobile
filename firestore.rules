@@ -44,7 +44,8 @@ service cloud.firestore {
         && request.resource.data.sellerId == request.auth.uid
         && !('sellerPhone' in request.resource.data);
       allow update: if isOwner(resource.data.sellerId)
-        && request.resource.data.sellerId == resource.data.sellerId;
+        && request.resource.data.sellerId == resource.data.sellerId
+        && !('sellerPhone' in request.resource.data);
       allow delete: if isOwner(resource.data.sellerId);
     }
 

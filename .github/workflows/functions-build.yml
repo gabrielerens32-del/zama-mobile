@@ -1,4 +1,4 @@
-name: Firebase Functions TypeScript Build
+name: Firebase Functions and Firestore Rules Tests
 
 on:
   push:
@@ -6,10 +6,20 @@ on:
       - security/transaction-server-workflow
     paths:
       - "functions/**"
+      - "firestore.rules"
+      - "firebase.json"
+      - "package.json"
+      - "package-lock.json"
+      - "tests/**"
       - ".github/workflows/functions-build.yml"
   pull_request:
     paths:
       - "functions/**"
+      - "firestore.rules"
+      - "firebase.json"
+      - "package.json"
+      - "package-lock.json"
+      - "tests/**"
       - ".github/workflows/functions-build.yml"
 
 jobs:
@@ -33,3 +43,21 @@ jobs:
       - name: Build Cloud Functions
         run: npm run build
         working-directory: functions
+
+  test-firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install app dependencies
+        run: npm ci
+
+      - name: Run Firestore Emulator security tests
+        run: npm run test:rules

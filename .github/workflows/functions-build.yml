@@ -63,6 +63,11 @@ jobs:
       - name: Install app and rules-test dependencies
         run: npm ci
 
+      - name: Preview compatible dependency fixes (no changes applied)
+        run: |
+          npm audit fix --dry-run --json > audit-fix-preview.json || true
+          node -e "const r=require('./audit-fix-preview.json'); console.log(JSON.stringify({added:r.added,removed:r.removed,changed:r.changed,audit:r.audit?.metadata,fixAvailable:r.audit?.fixAvailable},null,2))"
+
       - name: Run Firestore Emulator security tests
         run: npm run test:rules
 

@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:rules": "npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-zama-rules-test \"node --test tests/firestore.rules.test.mjs\""
   },
   "dependencies": {
     "@expo-google-fonts/be-vietnam-pro": "^0.4.1",
@@ -36,6 +37,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.10",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "@firebase/rules-unit-testing": "^4.0.1"
   }
 }

@@ -61,10 +61,11 @@ jobs:
           cache: npm
 
       - name: Install app and rules-test dependencies
-        run: npm install --ignore-scripts
-
-      - name: Audit app production dependencies
-        run: npm audit --omit=dev --audit-level=high
+        run: npm ci
 
       - name: Run Firestore Emulator security tests
         run: npm run test:rules
+
+      - name: Audit app production dependencies
+        if: always()
+        run: npm audit --omit=dev --audit-level=high

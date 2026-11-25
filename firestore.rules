@@ -43,7 +43,9 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.sellerId == request.auth.uid
         && !('sellerPhone' in request.resource.data);
-      allow update, delete: if isOwner(resource.data.sellerId);
+      allow update: if isOwner(resource.data.sellerId)
+        && request.resource.data.sellerId == resource.data.sellerId;
+      allow delete: if isOwner(resource.data.sellerId);
     }
 
     // ---- foods (fresh food listings) ----

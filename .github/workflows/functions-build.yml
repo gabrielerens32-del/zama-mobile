@@ -63,6 +63,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Resolve patched dependency overrides
+        run: npm install --package-lock-only --ignore-scripts
+
       - name: Install app and rules-test dependencies
         run: npm ci
 

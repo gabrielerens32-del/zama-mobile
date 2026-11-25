@@ -141,6 +141,7 @@ test("a seller may edit their listing but cannot transfer its ownership", async 
 
   await assertSucceeds(updateDoc(product, { title: "Updated device" }));
   await assertFails(updateDoc(product, { sellerId: "outsider-1" }));
+  await assertFails(updateDoc(product, { sellerPhone: "0812345678" }));
   await assertFails(deleteDoc(doc(dbFor("outsider-1"), "products", "product-1")));
 });
 

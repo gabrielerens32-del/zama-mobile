@@ -56,8 +56,8 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install app dependencies
-        run: npm ci
+      - name: Install app and rules-test dependencies
+        run: npm install --ignore-scripts
 
       - name: Run Firestore Emulator security tests
         run: npm run test:rules

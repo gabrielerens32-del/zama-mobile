@@ -48,6 +48,13 @@ beforeEach(async () => {
       title: "Test device",
       status: "active",
     });
+    await setDoc(doc(db, "foods", "food-1"), {
+      sellerId: "seller-1",
+      name: "Test meal",
+      rating: 4,
+      reviews: 1,
+      reviewList: [],
+    });
     await setDoc(doc(db, "foodOrders", "food-order-1"), {
       buyerId: "buyer-1",
       sellerId: "seller-1",
@@ -135,6 +142,15 @@ test("a seller may edit their listing but cannot transfer its ownership", async 
   await assertSucceeds(updateDoc(product, { title: "Updated device" }));
   await assertFails(updateDoc(product, { sellerId: "outsider-1" }));
   await assertFails(deleteDoc(doc(dbFor("outsider-1"), "products", "product-1")));
+});
+
+test("food listing owners cannot transfer seller ownership", async () => {
+  const sellerDb = dbFor("seller-1");
+  const food = doc(sellerDb, "foods", "food-1");
+
+  await assertSucceeds(updateDoc(food, { name: "Updated meal" }));
+  await assertFails(updateDoc(food, { sellerId: "outsider-1" }));
+  await assertFails(deleteDoc(doc(dbFor("outsider-1"), "foods", "food-1")));
 });
 
 test("food order participant access remains functional", async () => {

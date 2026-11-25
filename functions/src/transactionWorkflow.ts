@@ -209,6 +209,23 @@ export function createTransactionWorkflow(db: Firestore) {
           throw new HttpsError("failed-precondition", "Payment must be confirmed before preparing the meetup.");
         }
 
+        // Re-check the listing at the moment credentials are issued. A listing
+        // may have been sold, removed, or transferred after the transaction
+        // was created, so an old transaction must not generate a usable QR.
+        const productRef = db.collection("products").doc(String(data.productId || ""));
+        const productSnap = await firestoreTransaction.get(productRef);
+        if (!productSnap.exists) {
+          throw new HttpsError("not-found", "The product listing could not be found.");
+        }
+        const product = productSnap.data()!;
+        if (
+          product.sellerId !== data.sellerId ||
+          product.isSold === true ||
+          product.status !== "active"
+        ) {
+          throw new HttpsError("failed-precondition", "This listing is no longer available.");
+        }
+
         if (data.status === "meetup_ready") {
           const existingSecret = await firestoreTransaction.get(secretRef);
           const existing = existingSecret.data();
@@ -256,7 +273,12 @@ export function createTransactionWorkflow(db: Firestore) {
         }
         const data = transactionSnap.data()!;
         requireParticipant(uid, data, "buyer");
-        if (data.status !== "meetup_ready" || data.meetupStatus !== "ready") {
+        if (
+          data.status !== "meetup_ready" ||
+          data.meetupStatus !== "ready" ||
+          data.paymentStatus !== "paid" ||
+          data.escrowStatus !== "held"
+        ) {
           throw new HttpsError("failed-precondition", "This meetup is not ready to complete.");
         }
 
@@ -560,7 +582,12 @@ export function createTransactionWorkflow(db: Firestore) {
     }
     const transaction = transactionSnap.data()!;
     requireParticipant(request.auth.uid, transaction, "seller");
-    if (transaction.status !== "meetup_ready" || transaction.meetupStatus !== "ready") {
+    if (
+      transaction.status !== "meetup_ready" ||
+      transaction.meetupStatus !== "ready" ||
+      transaction.paymentStatus !== "paid" ||
+      transaction.escrowStatus !== "held"
+    ) {
       throw new HttpsError("failed-precondition", "Meetup credentials are not available.");
     }
 

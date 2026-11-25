@@ -22,6 +22,9 @@ on:
       - "tests/**"
       - ".github/workflows/functions-build.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build-functions:
     runs-on: ubuntu-latest
@@ -63,13 +66,24 @@ jobs:
       - name: Install app and rules-test dependencies
         run: npm ci
 
-      - name: Preview compatible dependency fixes (no changes applied)
-        run: |
-          npm audit fix --dry-run --json > audit-fix-preview.json || true
-          node -e "const r=require('./audit-fix-preview.json'); console.log(JSON.stringify({added:r.added,removed:r.removed,changed:r.changed,audit:r.audit?.metadata,fixAvailable:r.audit?.fixAvailable},null,2))"
+      - name: Apply compatible dependency security updates
+        run: npm audit fix
 
       - name: Run Firestore Emulator security tests
         run: npm run test:rules
+
+      - name: Commit compatible lockfile updates to this security branch
+        if: success()
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "No compatible lockfile updates were needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "chore: apply compatible dependency security updates"
+          git push origin HEAD:${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}
 
       - name: Audit app production dependencies
         if: always()

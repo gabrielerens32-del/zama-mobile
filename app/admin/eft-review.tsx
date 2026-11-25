@@ -6,8 +6,6 @@ import {
   getDoc,
   onSnapshot,
   query,
-  serverTimestamp,
-  updateDoc,
   where,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
@@ -21,6 +19,7 @@ import {
 } from "react-native";
 import { Brand } from "../../constants/brand";
 import { auth, db } from "../../lib/firebase";
+import { runTransactionAction } from "../../lib/transactionActions";
 
 type PendingEftTransaction = {
   id: string;
@@ -101,13 +100,7 @@ export default function AdminEftReviewScreen() {
   const handleApprove = async (transactionId: string) => {
     try {
       setProcessingId(transactionId);
-      await updateDoc(doc(db, "transactions", transactionId), {
-        status: "paid_secure",
-        paymentStatus: "paid",
-        escrowStatus: "held",
-        lastActionBy: "admin",
-        updatedAt: serverTimestamp(),
-      });
+      await runTransactionAction("approveEft", transactionId);
     } catch (error: any) {
       Alert.alert("Error", error.message || "Could not approve this payment.");
     } finally {
@@ -118,13 +111,7 @@ export default function AdminEftReviewScreen() {
   const handleReject = async (transactionId: string) => {
     try {
       setProcessingId(transactionId);
-      await updateDoc(doc(db, "transactions", transactionId), {
-        status: "awaiting_payment",
-        paymentStatus: "failed",
-        escrowStatus: "not_funded",
-        lastActionBy: "admin",
-        updatedAt: serverTimestamp(),
-      });
+      await runTransactionAction("rejectEft", transactionId);
     } catch (error: any) {
       Alert.alert("Error", error.message || "Could not reject this payment.");
     } finally {

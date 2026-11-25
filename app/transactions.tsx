@@ -64,7 +64,7 @@ type Transaction = {
 
   mode: "buy_now" | "offer";
   negotiationRound: number;
-  lastActionBy: "buyer" | "seller";
+  lastActionBy: "buyer" | "seller" | "admin";
 
   status: TransactionStatus;
   paymentStatus: PaymentStatus;
@@ -73,12 +73,10 @@ type Transaction = {
 
   location?: string;
 
-  paymentProvider?: "dev_mode" | "paytoday" | "bankwindhoek" | "manual" | null;
+  paymentProvider?: "cash" | "eft" | "dev_mode" | "paytoday" | "bankwindhoek" | "manual" | null;
   paymentReference?: string | null;
   devPaymentNote?: string | null;
 
-  qrCodeValue?: string | null;
-  sellerPin?: string | null;
   qrExpiresAt?: number | null;
 
   createdAt?: any;

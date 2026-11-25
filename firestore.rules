@@ -43,7 +43,10 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.sellerId == request.auth.uid
         && !('sellerPhone' in request.resource.data);
-      allow update, delete: if isOwner(resource.data.sellerId);
+      allow update: if isOwner(resource.data.sellerId)
+        && request.resource.data.sellerId == resource.data.sellerId
+        && !('sellerPhone' in request.resource.data);
+      allow delete: if isOwner(resource.data.sellerId);
     }
 
     // ---- foods (fresh food listings) ----
@@ -51,8 +54,10 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.sellerId == request.auth.uid;
-      allow update: if isOwner(resource.data.sellerId)
+      allow update: if (isOwner(resource.data.sellerId)
+            && request.resource.data.sellerId == resource.data.sellerId)
         || (isSignedIn()
+            && request.resource.data.sellerId == resource.data.sellerId
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['reviewList', 'rating', 'reviews']));
       allow delete: if isOwner(resource.data.sellerId);
@@ -75,49 +80,16 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---- foodMessages (order chat) ----
-    match /foodMessages/{messageId} {
-      allow read: if isSignedIn()
-        && request.auth.uid in resource.data.participants;
-      allow create: if isSignedIn()
-        && request.auth.uid == request.resource.data.senderId
-        && request.auth.uid in request.resource.data.participants;
-      allow update, delete: if false;
-    }
-
-    // ---- transactions (payment / meetup records AND buyer-seller negotiation) ----
+    // ---- transactions (payment / meetup records AND negotiation) ----
     match /transactions/{transactionId} {
       allow read: if isSignedIn()
         && (request.auth.uid == resource.data.buyerId
             || request.auth.uid == resource.data.sellerId
             || isAdmin());
 
-      allow create: if isSignedIn()
-        && request.resource.data.buyerId == request.auth.uid
-        && request.resource.data.sellerId != request.auth.uid;
-
-      // Buyer/seller can update as part of the normal negotiation/cash flow,
-      // with deal terms locked. Admin may ALSO update — but only the
-      // payment-review fields, for confirming/rejecting an EFT payment —
-      // never the deal terms either.
-      allow update: if isSignedIn()
-        && (
-          (
-            (request.auth.uid == resource.data.buyerId
-              || request.auth.uid == resource.data.sellerId)
-            && request.resource.data.buyerId == resource.data.buyerId
-            && request.resource.data.sellerId == resource.data.sellerId
-            && request.resource.data.productId == resource.data.productId
-          )
-          ||
-          (
-            isAdmin()
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['status', 'paymentStatus', 'escrowStatus', 'lastActionBy', 'updatedAt'])
-          )
-        );
-
-      allow delete: if false;
+      // Transaction creation and every state transition are handled by
+      // authenticated Cloud Functions using the Admin SDK.
+      allow create, update, delete: if false;
     }
 
     // ---- notifications ----
@@ -136,6 +108,11 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.reporterId == request.auth.uid;
       allow update, delete: if false;
+    }
+
+    // Meetup QR tokens and seller PINs are private server-only secrets.
+    match /transactionMeetupSecrets/{transactionId} {
+      allow read, write: if false;
     }
 
     // ---- otps and rate-limit tracking (Cloud Functions only) ----

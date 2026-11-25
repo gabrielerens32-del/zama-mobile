@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -17,6 +17,7 @@ import {
 } from "../../constants/paymentDetails";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
+import { fetchMeetupCredentials, runTransactionAction } from "../../lib/transactionActions";
 
 type TransactionStatus =
   | "awaiting_seller_response"
@@ -84,20 +85,10 @@ type Transaction = {
   paymentSubmittedAt?: any;
   devPaymentNote?: string | null;
 
-  qrCodeValue?: string | null;
-  sellerPin?: string | null;
   qrExpiresAt?: number | null;
 };
 
 const MIN_COUNTER_PERCENT = 0.5;
-
-function generateMeetupQrValue(transactionId: string): string {
-  return `ZAMAQR-${transactionId}-${Date.now()}`;
-}
-
-function generateSellerPin(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
-}
 
 function generatePaymentReference(transactionId: string): string {
   return `ZAMA-${transactionId.slice(-6).toUpperCase()}`;
@@ -117,6 +108,8 @@ export default function TransactionDetailsScreen() {
   const [counterAmount, setCounterAmount] = useState("");
   const [paymentNote, setPaymentNote] = useState("");
   const [manualQrValue, setManualQrValue] = useState("");
+  const [meetupCredentials, setMeetupCredentials] = useState<{ qrCodeValue: string; sellerPin: string; qrExpiresAt: number } | null>(null);
+  const [meetupCredentialsUnavailable, setMeetupCredentialsUnavailable] = useState(false);
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] =
     useState<"cash" | "eft" | null>(null);
@@ -151,6 +144,34 @@ export default function TransactionDetailsScreen() {
 
   const isSeller = !!user && !!transaction && user.uid === transaction.sellerId;
   const isBuyer = !!user && !!transaction && user.uid === transaction.buyerId;
+
+  useEffect(() => {
+    let active = true;
+
+    if (!transaction || !isSeller || transaction.status !== "meetup_ready") {
+      setMeetupCredentials(null);
+      setMeetupCredentialsUnavailable(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setMeetupCredentialsUnavailable(false);
+    fetchMeetupCredentials(transaction.id)
+      .then((credentials) => {
+        if (active) setMeetupCredentials(credentials);
+      })
+      .catch(() => {
+        if (active) {
+          setMeetupCredentials(null);
+          setMeetupCredentialsUnavailable(true);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [transaction?.id, transaction?.status, isSeller]);
 
   const statusLabel = useMemo(() => {
     switch (transaction?.status) {
@@ -193,13 +214,9 @@ export default function TransactionDetailsScreen() {
     ? generatePaymentReference(transaction.id)
     : "";
 
-  const safeUpdate = async (payload: Record<string, any>) => {
+  const runAction = async (action: string, extra: Record<string, unknown> = {}) => {
     if (!transaction) return;
-    const ref = doc(db, "transactions", transaction.id);
-    await updateDoc(ref, {
-      ...payload,
-      updatedAt: serverTimestamp(),
-    });
+    await runTransactionAction(action, transaction.id, extra);
   };
 
   const handleAcceptOffer = async () => {
@@ -208,17 +225,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      const accepted = transaction.buyerOfferAmount ?? transaction.currentAmount;
-
-      await safeUpdate({
-        acceptedAmount: accepted,
-        currentAmount: accepted,
-        status: "awaiting_payment",
-        paymentStatus: "unpaid",
-        lastActionBy: "seller",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("acceptOffer");
 
       Alert.alert("Offer accepted", "The deal is now waiting for buyer payment.");
     } catch {
@@ -234,12 +241,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        status: "rejected",
-        lastActionBy: "seller",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("rejectOffer");
 
       Alert.alert("Offer rejected", "The buyer's offer was rejected.");
     } catch {
@@ -280,15 +282,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        counterOfferAmount: parsed,
-        currentAmount: parsed,
-        status: "awaiting_buyer_response",
-        lastActionBy: "seller",
-        negotiationRound: Number(transaction.negotiationRound || 0) + 1,
-        canCounter: true,
-        canBuyerRespondToCounter: true,
-      });
+      await runAction("counterOffer", { amount: parsed });
 
       setCounterAmount("");
       Alert.alert("Counter-offer sent", "The buyer can now accept or reject it.");
@@ -305,17 +299,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      const accepted = transaction.counterOfferAmount ?? transaction.currentAmount;
-
-      await safeUpdate({
-        acceptedAmount: accepted,
-        currentAmount: accepted,
-        status: "awaiting_payment",
-        paymentStatus: "unpaid",
-        lastActionBy: "buyer",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("acceptCounter");
 
       Alert.alert("Counter accepted", "The deal is now waiting for payment.");
     } catch {
@@ -331,12 +315,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        status: "cancelled",
-        lastActionBy: "buyer",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("rejectCounter");
 
       Alert.alert("Counter rejected", "This negotiation has been cancelled.");
     } catch {
@@ -352,10 +331,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        status: "cancelled",
-        lastActionBy: "buyer",
-      });
+      await runAction("cancelBuyNow");
 
       Alert.alert("Cancelled", "This purchase request has been cancelled.");
     } catch {
@@ -427,17 +403,10 @@ export default function TransactionDetailsScreen() {
       setPaymentLoading(true);
 
       if (selectedPaymentMethod === "cash") {
-        await safeUpdate({
-          status: "payment_submitted",
-          paymentStatus: "submitted",
-          paymentProvider: "cash",
-          paymentMethod: "cash",
+        await runAction("submitPayment", {
+          paymentMethod: selectedPaymentMethod,
           deliveryMethod: "pickup",
-          paymentReference: `CASH-${transaction.id}-${Date.now()}`,
-          paymentSubmittedAt: serverTimestamp(),
-          devPaymentNote:
-            paymentNote.trim() || "Buyer confirmed cash payment arranged for pickup",
-          lastActionBy: "buyer",
+          paymentNote: paymentNote.trim(),
         });
 
         Alert.alert(
@@ -445,17 +414,10 @@ export default function TransactionDetailsScreen() {
           "Seller can now confirm the cash payment once you meet up."
         );
       } else {
-        await safeUpdate({
-          status: "payment_submitted",
-          paymentStatus: "submitted",
-          paymentProvider: "eft",
+        await runAction("submitPayment", {
           paymentMethod: "eft",
           deliveryMethod: "pickup",
-          paymentReference,
-          paymentSubmittedAt: serverTimestamp(),
-          devPaymentNote:
-            paymentNote.trim() || "Buyer submitted EFT proof of payment via WhatsApp",
-          lastActionBy: "buyer",
+          paymentNote: paymentNote.trim(),
         });
 
         Alert.alert(
@@ -483,12 +445,7 @@ export default function TransactionDetailsScreen() {
     try {
       setPaymentLoading(true);
 
-      await safeUpdate({
-        status: "paid_secure",
-        paymentStatus: "paid",
-        escrowStatus: "held",
-        lastActionBy: "seller",
-      });
+      await runAction("confirmCashPayment");
 
       Alert.alert("Payment confirmed", "This deal is now payment secured.");
     } catch {
@@ -509,12 +466,7 @@ export default function TransactionDetailsScreen() {
     try {
       setPaymentLoading(true);
 
-      await safeUpdate({
-        status: "awaiting_payment",
-        paymentStatus: "failed",
-        escrowStatus: "not_funded",
-        lastActionBy: "seller",
-      });
+      await runAction("rejectCashPayment");
 
       Alert.alert("Payment rejected", "Buyer must submit payment again.");
     } catch {
@@ -527,7 +479,13 @@ export default function TransactionDetailsScreen() {
   const handlePrepareMeetup = async () => {
     if (!transaction || !isSeller) return;
 
-    if (transaction.status !== "paid_secure") {
+    const expiredMeetup =
+      transaction.status === "meetup_ready" &&
+      (meetupCredentialsUnavailable ||
+        !transaction.qrExpiresAt ||
+        Date.now() > transaction.qrExpiresAt);
+
+    if (transaction.status !== "paid_secure" && !expiredMeetup) {
       Alert.alert("Not ready", "Payment must be secured before meetup can be prepared.");
       return;
     }
@@ -535,20 +493,17 @@ export default function TransactionDetailsScreen() {
     try {
       setMeetupLoading(true);
 
-      const qrCodeValue = generateMeetupQrValue(transaction.id);
-      const sellerPin = generateSellerPin();
-      const qrExpiresAt = Date.now() + 30 * 60 * 1000;
-
-      await safeUpdate({
-        qrCodeValue,
-        sellerPin,
-        qrExpiresAt,
-        meetupStatus: "ready",
-        status: "meetup_ready",
-        lastActionBy: "seller",
+      const credentials = await runTransactionAction("prepareMeetup", transaction.id);
+      if (!credentials.qrCodeValue || !credentials.sellerPin || !credentials.qrExpiresAt) {
+        throw new Error("Meetup credentials were not returned.");
+      }
+      setMeetupCredentials({
+        qrCodeValue: credentials.qrCodeValue,
+        sellerPin: credentials.sellerPin,
+        qrExpiresAt: credentials.qrExpiresAt,
       });
 
-      Alert.alert("Meetup ready", `PIN: ${sellerPin}`);
+      Alert.alert("Meetup ready", `PIN: ${credentials.sellerPin}`);
     } catch {
       Alert.alert("Error", "Could not prepare meetup.");
     } finally {
@@ -569,35 +524,10 @@ export default function TransactionDetailsScreen() {
       return;
     }
 
-    if (transaction.qrCodeValue !== manualQrValue.trim()) {
-      Alert.alert("Invalid QR", "The QR value does not match.");
-      return;
-    }
-
-    if (
-      typeof transaction.qrExpiresAt === "number" &&
-      Date.now() > transaction.qrExpiresAt
-    ) {
-      Alert.alert("Expired", "This QR has expired.");
-      return;
-    }
-
     try {
       setMeetupLoading(true);
 
-      await safeUpdate({
-        status: "completed",
-        meetupStatus: "done",
-        escrowStatus: "ready_to_release",
-        lastActionBy: "buyer",
-      });
-
-      const productRef = doc(db, "products", transaction.productId);
-      await updateDoc(productRef, {
-        status: "sold",
-        isSold: true,
-        updatedAt: serverTimestamp(),
-      });
+      await runAction("completeMeetup", { qrValue: manualQrValue.trim() });
 
       setManualQrValue("");
       Alert.alert("Success", "Transaction completed successfully.");
@@ -609,17 +539,11 @@ export default function TransactionDetailsScreen() {
   };
 
   const handleOpenScanner = () => {
-    if (!transaction?.qrCodeValue) {
-      Alert.alert("Missing QR", "QR value is not ready yet.");
-      return;
-    }
+    if (!transaction) return;
 
     router.push({
       pathname: "/scanner/[id]",
-      params: {
-        id: transaction.id,
-        expected: transaction.qrCodeValue,
-      },
+      params: { id: transaction.id },
     });
   };
 
@@ -687,9 +611,13 @@ export default function TransactionDetailsScreen() {
 
   const sellerCanPrepareMeetup =
     isSeller &&
-    transaction.status === "paid_secure" &&
     transaction.paymentStatus === "paid" &&
-    transaction.escrowStatus === "held";
+    transaction.escrowStatus === "held" &&
+    (transaction.status === "paid_secure" ||
+      (transaction.status === "meetup_ready" &&
+        (meetupCredentialsUnavailable ||
+          !transaction.qrExpiresAt ||
+          Date.now() > transaction.qrExpiresAt)));
 
   const meetupPrepared =
     transaction.status === "meetup_ready" &&
@@ -1384,7 +1312,7 @@ export default function TransactionDetailsScreen() {
         </View>
       )}
 
-      {meetupPrepared && (
+      {meetupPrepared && isSeller && (
         <View
           style={{
             marginTop: 18,
@@ -1402,14 +1330,14 @@ export default function TransactionDetailsScreen() {
           <Text style={{ marginTop: 10, color: "#64748b" }}>
             QR Value:{" "}
             <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-              {transaction.qrCodeValue || "-"}
+              {meetupCredentials?.qrCodeValue || "Loading..."}
             </Text>
           </Text>
 
           <Text style={{ marginTop: 8, color: "#64748b" }}>
             Seller PIN:{" "}
             <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-              {transaction.sellerPin || "-"}
+              {meetupCredentials?.sellerPin || "Loading..."}
             </Text>
           </Text>
 

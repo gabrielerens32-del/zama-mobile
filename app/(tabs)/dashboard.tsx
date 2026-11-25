@@ -56,30 +56,68 @@ export default function DashboardScreen() {
       }
     );
 
-    const unsubTransactions = onSnapshot(
-      query(collection(db, "transactions"), where("participants", "array-contains", user.uid)),
+    const transactionsRef = collection(db, "transactions");
+    const buyerQuery = query(transactionsRef, where("buyerId", "==", user.uid));
+    const sellerQuery = query(transactionsRef, where("sellerId", "==", user.uid));
+
+    let buyerResults: TransactionItem[] = [];
+    let sellerResults: TransactionItem[] = [];
+    let buyerLoaded = false;
+    let sellerLoaded = false;
+
+    const mergeTransactions = () => {
+      if (!buyerLoaded || !sellerLoaded) return;
+      const combined = new Map<string, TransactionItem>();
+      [...buyerResults, ...sellerResults].forEach((item) => combined.set(item.id, item));
+      setTransactions(Array.from(combined.values()));
+      setLoading(false);
+    };
+
+    const unsubBuyer = onSnapshot(
+      buyerQuery,
       (snapshot) => {
-        const items = snapshot.docs.map((doc) => ({
+        buyerResults = snapshot.docs.map((doc) => ({
           id: doc.id,
           ...(doc.data() as Omit<TransactionItem, "id">),
         }));
-        setTransactions(items);
-        setLoading(false);
+        buyerLoaded = true;
+        mergeTransactions();
+      },
+      () => {
+        buyerLoaded = true;
+        mergeTransactions();
+      }
+    );
+
+    const unsubSeller = onSnapshot(
+      sellerQuery,
+      (snapshot) => {
+        sellerResults = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...(doc.data() as Omit<TransactionItem, "id">),
+        }));
+        sellerLoaded = true;
+        mergeTransactions();
+      },
+      () => {
+        sellerLoaded = true;
+        mergeTransactions();
       }
     );
 
     return () => {
       unsubProducts();
-      unsubTransactions();
+      unsubBuyer();
+      unsubSeller();
     };
   }, [user?.uid]);
 
   const stats = useMemo(() => {
     const mySales = transactions.filter((t) => t.sellerId === user?.uid);
     const activeListings = products.filter((p) => p.status === "active").length;
-    const offers = transactions.filter((t) => t.status === "offer_sent").length;
-    const pending = transactions.filter((t) => t.status === "payment_pending").length;
-    const escrow = transactions.filter((t) => t.status === "in_escrow").length;
+    const offers = transactions.filter((t) => ["awaiting_seller_response", "awaiting_buyer_response"].includes(t.status || "")).length;
+    const pending = transactions.filter((t) => ["awaiting_payment", "payment_submitted"].includes(t.status || "")).length;
+    const escrow = transactions.filter((t) => ["paid_secure", "meetup_ready"].includes(t.status || "")).length;
     const completed = mySales
       .filter((t) => t.status === "completed")
       .reduce((sum, t) => sum + Number(t.sellerGets ?? 0), 0);

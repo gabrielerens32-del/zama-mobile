@@ -11,9 +11,15 @@ import {
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { createTransactionWorkflow } from "./transactionWorkflow";
 
 initializeApp();
 const db = getFirestore();
+
+const transactionWorkflow = createTransactionWorkflow(db);
+export const createMarketplaceTransaction = transactionWorkflow.createMarketplaceTransaction;
+export const manageTransaction = transactionWorkflow.manageTransaction;
+export const getMeetupCredentials = transactionWorkflow.getMeetupCredentials;
 
 const corsHandler = cors({ origin: true });
 
@@ -180,10 +186,8 @@ export const verifyOtp = onCall(async (request) => {
 /**
  * These legacy HTTP endpoints had no Firebase Authentication checks and
  * allowed callers to create/confirm transactions or complete meetups by
- * supplying document IDs. They are intentionally retired. The app's
- * current transaction screens use authenticated Firestore access; payment
- * and meetup transitions will be moved to authenticated, validated callable
- * functions before any replacement endpoints are enabled.
+ * supplying document IDs. They are intentionally retired. The app now uses authenticated, validated callable functions for transaction
+ * creation, negotiation, payment review, and meetup completion.
  */
 function retiredLegacyEndpoint() {
   return functions.https.onRequest((req, res) => {

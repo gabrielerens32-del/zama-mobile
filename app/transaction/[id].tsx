@@ -15,6 +15,7 @@ import {
   ZAMA_BANK_ACCOUNTS,
   ZAMA_PAYMENTS_WHATSAPP_NUMBER,
 } from "../../constants/paymentDetails";
+import MeetupQrCode from "../../components/MeetupQrCode";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
 import { fetchMeetupCredentials, runTransactionAction } from "../../lib/transactionActions";
@@ -1406,21 +1407,32 @@ export default function TransactionDetailsScreen() {
             Do not share it before.
           </Text>
 
-          <Text style={{ marginTop: 10, color: "#64748b" }}>
-            QR Value:{" "}
-            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-              {meetupCredentials?.qrCodeValue || "Loading..."}
-            </Text>
+          <View style={{ marginTop: 14 }}>
+            {meetupCredentials?.qrCodeValue ? (
+              <MeetupQrCode value={meetupCredentials.qrCodeValue} />
+            ) : (
+              <Text style={{ textAlign: "center", color: "#64748b" }}>Loading code...</Text>
+            )}
+          </View>
+
+          <Text style={{ marginTop: 14, color: "#64748b", textAlign: "center" }}>
+            Or tell the seller this PIN
           </Text>
 
-          <Text style={{ marginTop: 8, color: "#64748b" }}>
-            PIN:{" "}
-            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-              {meetupCredentials?.meetupPin || "Loading..."}
-            </Text>
+          <Text
+            style={{
+              marginTop: 4,
+              fontSize: 32,
+              fontWeight: "800",
+              letterSpacing: 8,
+              textAlign: "center",
+              color: "#0f172a",
+            }}
+          >
+            {meetupCredentials?.meetupPin || "----"}
           </Text>
 
-          <Text style={{ marginTop: 8, color: "#64748b" }}>
+          <Text style={{ marginTop: 14, color: "#64748b" }}>
             Expires At:{" "}
             <Text style={{ color: "#0f172a", fontWeight: "700" }}>
               {transaction.qrExpiresAt

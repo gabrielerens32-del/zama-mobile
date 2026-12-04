@@ -35,6 +35,14 @@
           }
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Zama uses the camera to scan the buyer's meetup QR code and complete a transaction.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-font",
       "expo-asset",
       "expo-status-bar"

@@ -335,9 +335,9 @@ export const onTransactionChange = onDocumentWritten(
 
       case "meetup_ready":
         await notify(
-          after.buyerId,
+          after.sellerId,
           "Meetup ready",
-          `The seller is ready to meet up for "${productTitle}".`
+          `The buyer is ready to meet up for "${productTitle}". Ask them for their code once you have handed over the item.`
         );
         break;
 

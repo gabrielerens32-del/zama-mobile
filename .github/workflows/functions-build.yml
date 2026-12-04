@@ -51,6 +51,10 @@ jobs:
         run: npm run build
         working-directory: functions
 
+      - name: Test Cloud Functions
+        run: npm test
+        working-directory: functions
+
   test-firestore-rules:
     runs-on: ubuntu-latest
     steps:

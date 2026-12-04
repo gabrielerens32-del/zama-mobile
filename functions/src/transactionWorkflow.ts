@@ -6,6 +6,8 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 const MIN_NEGOTIATION_PERCENT = 0.5;
 const MEETUP_TTL_MS = 30 * 60 * 1000;
 const COMMISSION_RATE = 0.15;
+// Wrong QR/PIN submissions allowed before the buyer must generate a new code.
+const MAX_MEETUP_ATTEMPTS = 5;
 
 // Statuses in which a transaction still blocks the same buyer from opening
 // another one on the same listing.
@@ -69,6 +71,13 @@ function validAmount(value: unknown, minimum: number, maximum: number): number {
     throw new HttpsError("invalid-argument", "The transaction amount is invalid.");
   }
   return amount;
+}
+
+// Constant-time comparison so a wrong guess does not leak how much matched.
+function safeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
 function roundMoney(value: number): number {
@@ -275,7 +284,7 @@ export function createTransactionWorkflow(db: Firestore) {
 
     if (action === "prepareMeetup") {
       const qrCodeValue = `ZAMAQR-${transactionId}-${crypto.randomBytes(32).toString("hex")}`;
-      const sellerPin = crypto.randomInt(1000, 10000).toString();
+      const meetupPin = crypto.randomInt(1000, 10000).toString();
       const expiresAt = now + MEETUP_TTL_MS;
       const secretRef = db.collection("transactionMeetupSecrets").doc(transactionId);
 
@@ -285,7 +294,8 @@ export function createTransactionWorkflow(db: Firestore) {
           throw new HttpsError("not-found", "Transaction not found.");
         }
         const data = transactionSnap.data()!;
-        requireParticipant(uid, data, "seller");
+        // The buyer holds the QR/PIN and gives it to the seller in person.
+        requireParticipant(uid, data, "buyer");
         if (!paymentIsSecured(data)) {
           throw new HttpsError("failed-precondition", "Payment must be confirmed before preparing the meetup.");
         }
@@ -314,7 +324,8 @@ export function createTransactionWorkflow(db: Firestore) {
             existingSecret.exists &&
             existing?.used !== true &&
             typeof existing?.expiresAt === "number" &&
-            Date.now() <= existing.expiresAt
+            Date.now() <= existing.expiresAt &&
+            Number(existing?.attempts || 0) < MAX_MEETUP_ATTEMPTS
           ) {
             throw new HttpsError("failed-precondition", "A meetup QR code is already active.");
           }
@@ -324,7 +335,8 @@ export function createTransactionWorkflow(db: Firestore) {
 
         firestoreTransaction.set(secretRef, {
           qrCodeValue,
-          sellerPin,
+          meetupPin,
+          attempts: 0,
           expiresAt,
           used: false,
           createdAt: FieldValue.serverTimestamp(),
@@ -335,25 +347,37 @@ export function createTransactionWorkflow(db: Firestore) {
           qrExpiresAt: expiresAt,
           qrCodeValue: FieldValue.delete(),
           sellerPin: FieldValue.delete(),
-          lastActionBy: "seller",
+          meetupPin: FieldValue.delete(),
+          lastActionBy: "buyer",
           updatedAt: FieldValue.serverTimestamp(),
         });
       });
 
-      return { success: true, qrCodeValue, sellerPin, qrExpiresAt: expiresAt };
+      return { success: true, qrCodeValue, meetupPin, qrExpiresAt: expiresAt };
     }
 
     if (action === "completeMeetup") {
-      const qrValue = requireText(request.data?.qrValue, "Meetup QR value");
+      const qrValue = typeof request.data?.qrValue === "string" ? request.data.qrValue.trim() : "";
+      const pin = typeof request.data?.pin === "string" ? request.data.pin.trim() : "";
+      if (!qrValue && !pin) {
+        throw new HttpsError("invalid-argument", "Enter the buyer's meetup QR code or PIN.");
+      }
       const secretRef = db.collection("transactionMeetupSecrets").doc(transactionId);
 
+      // A thrown error rolls back a transaction, which would also undo the
+      // failed-attempt counter. So a wrong guess is recorded, then thrown
+      // after the transaction has committed.
+      let wrongGuess: HttpsError | null = null;
+
       await db.runTransaction(async (firestoreTransaction) => {
+        wrongGuess = null;
         const transactionSnap = await firestoreTransaction.get(transactionRef);
         if (!transactionSnap.exists) {
           throw new HttpsError("not-found", "Transaction not found.");
         }
         const data = transactionSnap.data()!;
-        requireParticipant(uid, data, "buyer");
+        // The seller completes the deal using the code the buyer gave them.
+        requireParticipant(uid, data, "seller");
         if (
           data.status !== "meetup_ready" ||
           data.meetupStatus !== "ready" ||
@@ -371,11 +395,26 @@ export function createTransactionWorkflow(db: Firestore) {
           throw new HttpsError("failed-precondition", "Meetup credentials are unavailable. Ask the seller to prepare the meetup again.");
         }
         const secret = secretSnap.data()!;
-        if (secret.used === true || secret.qrCodeValue !== qrValue) {
-          throw new HttpsError("permission-denied", "The meetup QR code is invalid or has already been used.");
+        if (secret.used === true) {
+          throw new HttpsError("permission-denied", "This meetup code has already been used.");
         }
         if (typeof secret.expiresAt !== "number" || Date.now() > secret.expiresAt) {
-          throw new HttpsError("deadline-exceeded", "The meetup QR code has expired. Ask the seller to prepare a new meetup.");
+          throw new HttpsError("deadline-exceeded", "The meetup code has expired. Ask the buyer to generate a new one.");
+        }
+        const attempts = Number(secret.attempts || 0);
+        if (attempts >= MAX_MEETUP_ATTEMPTS) {
+          throw new HttpsError(
+            "resource-exhausted",
+            "Too many wrong attempts. Ask the buyer to generate a new code."
+          );
+        }
+        const codeMatches = qrValue
+          ? safeEqual(qrValue, String(secret.qrCodeValue || ""))
+          : safeEqual(pin, String(secret.meetupPin || ""));
+        if (!codeMatches) {
+          firestoreTransaction.update(secretRef, { attempts: attempts + 1 });
+          wrongGuess = new HttpsError("permission-denied", "That code is incorrect.");
+          return;
         }
         if (!productSnap.exists) {
           throw new HttpsError("not-found", "The product listing could not be found.");
@@ -394,7 +433,7 @@ export function createTransactionWorkflow(db: Firestore) {
           meetupStatus: "done",
           // Cash was settled in person, so there is no escrow to release.
           escrowStatus: data.paymentMethod === "cash" ? "not_applicable" : "ready_to_release",
-          lastActionBy: "buyer",
+          lastActionBy: "seller",
           completedAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         });
@@ -407,6 +446,7 @@ export function createTransactionWorkflow(db: Firestore) {
         firestoreTransaction.delete(secretRef);
       });
 
+      if (wrongGuess) throw wrongGuess;
       return { success: true };
     }
 
@@ -756,7 +796,7 @@ export function createTransactionWorkflow(db: Firestore) {
       throw new HttpsError("not-found", "Transaction not found.");
     }
     const transaction = transactionSnap.data()!;
-    requireParticipant(request.auth.uid, transaction, "seller");
+    requireParticipant(request.auth.uid, transaction, "buyer");
     if (
       transaction.status !== "meetup_ready" ||
       transaction.meetupStatus !== "ready" ||
@@ -776,7 +816,7 @@ export function createTransactionWorkflow(db: Firestore) {
 
     return {
       qrCodeValue: secret.qrCodeValue,
-      sellerPin: secret.sellerPin,
+      meetupPin: secret.meetupPin,
       qrExpiresAt: secret.expiresAt,
     };
   });

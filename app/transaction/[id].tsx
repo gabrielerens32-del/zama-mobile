@@ -112,7 +112,7 @@ export default function TransactionDetailsScreen() {
   const [counterAmount, setCounterAmount] = useState("");
   const [paymentNote, setPaymentNote] = useState("");
   const [manualQrValue, setManualQrValue] = useState("");
-  const [meetupCredentials, setMeetupCredentials] = useState<{ qrCodeValue: string; sellerPin: string; qrExpiresAt: number } | null>(null);
+  const [meetupCredentials, setMeetupCredentials] = useState<{ qrCodeValue: string; meetupPin: string; qrExpiresAt: number } | null>(null);
   const [meetupCredentialsUnavailable, setMeetupCredentialsUnavailable] = useState(false);
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] =
@@ -152,7 +152,7 @@ export default function TransactionDetailsScreen() {
   useEffect(() => {
     let active = true;
 
-    if (!transaction || !isSeller || transaction.status !== "meetup_ready") {
+    if (!transaction || !isBuyer || transaction.status !== "meetup_ready") {
       setMeetupCredentials(null);
       setMeetupCredentialsUnavailable(false);
       return () => {
@@ -175,7 +175,7 @@ export default function TransactionDetailsScreen() {
     return () => {
       active = false;
     };
-  }, [transaction?.id, transaction?.status, isSeller]);
+  }, [transaction?.id, transaction?.status, isBuyer]);
 
   const statusLabel = useMemo(() => {
     switch (transaction?.status) {
@@ -485,7 +485,7 @@ export default function TransactionDetailsScreen() {
   };
 
   const handlePrepareMeetup = async () => {
-    if (!transaction || !isSeller) return;
+    if (!transaction || !isBuyer) return;
 
     const expiredMeetup =
       transaction.status === "meetup_ready" &&
@@ -502,16 +502,16 @@ export default function TransactionDetailsScreen() {
       setMeetupLoading(true);
 
       const credentials = await runTransactionAction("prepareMeetup", transaction.id);
-      if (!credentials.qrCodeValue || !credentials.sellerPin || !credentials.qrExpiresAt) {
+      if (!credentials.qrCodeValue || !credentials.meetupPin || !credentials.qrExpiresAt) {
         throw new Error("Meetup credentials were not returned.");
       }
       setMeetupCredentials({
         qrCodeValue: credentials.qrCodeValue,
-        sellerPin: credentials.sellerPin,
+        meetupPin: credentials.meetupPin,
         qrExpiresAt: credentials.qrExpiresAt,
       });
 
-      Alert.alert("Meetup ready", `PIN: ${credentials.sellerPin}`);
+      Alert.alert("Meetup ready", `PIN: ${credentials.meetupPin}`);
     } catch {
       Alert.alert("Error", "Could not prepare meetup.");
     } finally {
@@ -559,10 +559,10 @@ export default function TransactionDetailsScreen() {
   };
 
   const handleCompleteMeetupManually = async () => {
-    if (!transaction || !isBuyer) return;
+    if (!transaction || !isSeller) return;
 
     if (!manualQrValue.trim()) {
-      Alert.alert("Missing QR value", "Enter the seller QR value.");
+      Alert.alert("Missing code", "Enter the buyer's PIN or QR value.");
       return;
     }
 
@@ -574,12 +574,16 @@ export default function TransactionDetailsScreen() {
     try {
       setMeetupLoading(true);
 
-      await runAction("completeMeetup", { qrValue: manualQrValue.trim() });
+      const code = manualQrValue.trim();
+      await runAction(
+        "completeMeetup",
+        code.startsWith("ZAMAQR-") ? { qrValue: code } : { pin: code }
+      );
 
       setManualQrValue("");
       Alert.alert("Success", "Transaction completed successfully.");
-    } catch {
-      Alert.alert("Error", "Could not complete meetup.");
+    } catch (error: any) {
+      Alert.alert("Error", error?.message || "Could not complete meetup.");
     } finally {
       setMeetupLoading(false);
     }
@@ -656,8 +660,8 @@ export default function TransactionDetailsScreen() {
     transaction.paymentStatus === "submitted" &&
     transaction.paymentMethod === "eft";
 
-  const sellerCanPrepareMeetup =
-    isSeller &&
+  const buyerCanPrepareMeetup =
+    isBuyer &&
     transaction.paymentStatus === "paid" &&
     (transaction.escrowStatus === "held" ||
       (transaction.paymentMethod === "cash" &&
@@ -672,7 +676,7 @@ export default function TransactionDetailsScreen() {
     transaction.status === "meetup_ready" &&
     transaction.meetupStatus === "ready";
 
-  const buyerCanCompleteMeetup = isBuyer && meetupPrepared;
+  const sellerCanCompleteMeetup = isSeller && meetupPrepared;
 
   return (
     <ScrollView
@@ -1343,7 +1347,7 @@ export default function TransactionDetailsScreen() {
         </TouchableOpacity>
       )}
 
-      {sellerCanPrepareMeetup && (
+      {buyerCanPrepareMeetup && (
         <View
           style={{
             marginTop: 18,
@@ -1355,11 +1359,11 @@ export default function TransactionDetailsScreen() {
           }}
         >
           <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
-            Seller Meetup Control
+            Meetup Handover
           </Text>
 
           <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
-            Prepare the meetup only when you are ready to meet the buyer in person.
+            Generate your meetup code only when you are with the seller and happy with the item. You will give the code to the seller, which completes the deal.
           </Text>
 
           <TouchableOpacity
@@ -1376,13 +1380,13 @@ export default function TransactionDetailsScreen() {
             }}
           >
             <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
-              {meetupLoading ? "Preparing..." : "Prepare Meetup"}
+              {meetupLoading ? "Generating..." : "Generate Meetup Code"}
             </Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {meetupPrepared && isSeller && (
+      {meetupPrepared && isBuyer && (
         <View
           style={{
             marginTop: 18,
@@ -1394,7 +1398,12 @@ export default function TransactionDetailsScreen() {
           }}
         >
           <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
-            Meetup Ready
+            Your Meetup Code
+          </Text>
+
+          <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+            Give this code to the seller only when you are happy with the item.
+            Do not share it before.
           </Text>
 
           <Text style={{ marginTop: 10, color: "#64748b" }}>
@@ -1405,9 +1414,9 @@ export default function TransactionDetailsScreen() {
           </Text>
 
           <Text style={{ marginTop: 8, color: "#64748b" }}>
-            Seller PIN:{" "}
+            PIN:{" "}
             <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-              {meetupCredentials?.sellerPin || "Loading..."}
+              {meetupCredentials?.meetupPin || "Loading..."}
             </Text>
           </Text>
 
@@ -1422,7 +1431,7 @@ export default function TransactionDetailsScreen() {
         </View>
       )}
 
-      {buyerCanCompleteMeetup && (
+      {sellerCanCompleteMeetup && (
         <>
           <View
             style={{
@@ -1435,11 +1444,11 @@ export default function TransactionDetailsScreen() {
             }}
           >
             <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
-              Buyer QR Scanner
+              Scan the Buyer's Code
             </Text>
 
             <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
-              Scan the seller QR in person to complete the transaction.
+              Scan the QR code on the buyer's phone to complete the transaction. Only ask for it once you have handed over the item.
             </Text>
 
             <TouchableOpacity
@@ -1470,17 +1479,17 @@ export default function TransactionDetailsScreen() {
             }}
           >
             <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
-              Buyer Manual Fallback
+              Enter the Buyer's PIN
             </Text>
 
             <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
-              If scanning fails, type the seller QR value below.
+              If scanning fails, type the buyer's 4-digit PIN below.
             </Text>
 
             <TextInput
               value={manualQrValue}
               onChangeText={setManualQrValue}
-              placeholder="Paste or type seller QR value"
+              placeholder="Buyer PIN or QR value"
               style={{
                 marginTop: 14,
                 borderWidth: 1,
@@ -1507,7 +1516,7 @@ export default function TransactionDetailsScreen() {
               }}
             >
               <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
-                {meetupLoading ? "Completing..." : "Complete Meetup Manually"}
+                {meetupLoading ? "Completing..." : "Complete Transaction"}
               </Text>
             </TouchableOpacity>
           </View>

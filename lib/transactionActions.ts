@@ -4,7 +4,7 @@ import { functions } from "./firebase";
 type TransactionActionResult = {
   success: boolean;
   qrCodeValue?: string;
-  sellerPin?: string;
+  meetupPin?: string;
   qrExpiresAt?: number;
 };
 
@@ -38,10 +38,10 @@ export async function createMarketplaceTransaction(
 
 export async function fetchMeetupCredentials(
   transactionId: string
-): Promise<{ qrCodeValue: string; sellerPin: string; qrExpiresAt: number }> {
+): Promise<{ qrCodeValue: string; meetupPin: string; qrExpiresAt: number }> {
   const callable = httpsCallable<
     { transactionId: string },
-    { qrCodeValue: string; sellerPin: string; qrExpiresAt: number }
+    { qrCodeValue: string; meetupPin: string; qrExpiresAt: number }
   >(functions, "getMeetupCredentials");
 
   const result = await callable({ transactionId });

@@ -35,9 +35,13 @@ export default function ScannerScreen() {
     try {
       setSubmitting(true);
 
-      await runTransactionAction("completeMeetup", transactionId, {
-        qrValue: scannedValue.trim(),
-      });
+      // A scanned QR starts with ZAMAQR-; anything else is a typed PIN.
+      const code = scannedValue.trim();
+      await runTransactionAction(
+        "completeMeetup",
+        transactionId,
+        code.startsWith("ZAMAQR-") ? { qrValue: code } : { pin: code }
+      );
 
       Alert.alert("Success", "Meetup completed successfully.", [
         {
@@ -50,8 +54,8 @@ export default function ScannerScreen() {
           },
         },
       ]);
-    } catch {
-      Alert.alert("Error", "Could not complete meetup.");
+    } catch (error: any) {
+      Alert.alert("Error", error?.message || "Could not complete meetup.");
     } finally {
       setSubmitting(false);
     }
@@ -79,7 +83,7 @@ export default function ScannerScreen() {
 
   const handleManualComplete = async () => {
     if (!manualValue.trim()) {
-      Alert.alert("Missing value", "Please enter the seller QR value.");
+      Alert.alert("Missing value", "Please enter the buyer's PIN or QR value.");
       return;
     }
 
@@ -134,7 +138,7 @@ export default function ScannerScreen() {
             lineHeight: 22,
           }}
         >
-          Allow camera access so the buyer can scan the seller meetup QR code.
+          Allow camera access so you can scan the QR code on the buyer's phone.
         </Text>
 
         <TouchableOpacity
@@ -198,7 +202,7 @@ export default function ScannerScreen() {
             lineHeight: 20,
           }}
         >
-          Buyer should scan the seller QR code in person to complete the deal.
+          Scan the QR code on the buyer's phone to complete the deal. Only ask for it once you have handed over the item.
         </Text>
       </View>
 
@@ -245,13 +249,13 @@ export default function ScannerScreen() {
             lineHeight: 20,
           }}
         >
-          If the camera cannot scan, paste or type the seller QR value below.
+          If the camera cannot scan, type the buyer's 4-digit PIN below.
         </Text>
 
         <TextInput
           value={manualValue}
           onChangeText={setManualValue}
-          placeholder="Enter seller QR value"
+          placeholder="Buyer PIN or QR value"
           placeholderTextColor="#64748b"
           style={{
             marginTop: 14,

@@ -71,7 +71,7 @@ beforeEach(async () => {
     });
     await setDoc(doc(db, "transactionMeetupSecrets", "tx-1"), {
       qrToken: "private-test-token",
-      sellerPin: "1234",
+      meetupPin: "1234",
     });
   });
 });

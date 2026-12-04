@@ -48,6 +48,13 @@ beforeEach(async () => {
       title: "Test device",
       status: "active",
     });
+    await setDoc(doc(db, "products", "product-reserved"), {
+      sellerId: "seller-1",
+      title: "Paid-for device",
+      status: "active",
+      price: 1000,
+      reservedTransactionId: "tx-paid",
+    });
     await setDoc(doc(db, "foods", "food-1"), {
       sellerId: "seller-1",
       name: "Test meal",
@@ -152,6 +159,38 @@ test("food listing owners cannot transfer seller ownership", async () => {
   await assertSucceeds(updateDoc(food, { name: "Updated meal" }));
   await assertFails(updateDoc(food, { sellerId: "outsider-1" }));
   await assertFails(deleteDoc(doc(dbFor("outsider-1"), "foods", "food-1")));
+});
+
+test("a listing with an open paid transaction cannot be edited or deleted by the seller", async () => {
+  const sellerDb = dbFor("seller-1");
+  const reserved = doc(sellerDb, "products", "product-reserved");
+
+  await assertFails(updateDoc(reserved, { price: 1 }));
+  await assertFails(updateDoc(reserved, { status: "removed" }));
+  await assertFails(deleteDoc(reserved));
+  // The seller cannot lift the reservation themselves either.
+  await assertFails(updateDoc(reserved, { reservedTransactionId: null }));
+});
+
+test("sellers cannot set or fake a reservation on their own listing", async () => {
+  const sellerDb = dbFor("seller-1");
+
+  await assertFails(updateDoc(doc(sellerDb, "products", "product-1"), { reservedTransactionId: "fake" }));
+  await assertFails(
+    setDoc(doc(sellerDb, "products", "product-new"), {
+      sellerId: "seller-1",
+      title: "New",
+      reservedTransactionId: "fake",
+    })
+  );
+  // An unreserved listing remains fully editable and deletable.
+  await assertSucceeds(updateDoc(doc(sellerDb, "products", "product-1"), { title: "Renamed" }));
+  await assertSucceeds(deleteDoc(doc(sellerDb, "products", "product-1")));
+});
+
+test("admins can read transactions for refund review", async () => {
+  await assertSucceeds(getDoc(doc(dbFor("admin-1"), "transactions", "tx-1")));
+  await assertFails(getDoc(doc(dbFor("outsider-1"), "transactions", "tx-1")));
 });
 
 test("food ratings and reviews cannot be written from the client", async () => {

@@ -40,13 +40,20 @@ service cloud.firestore {
     // ---- products (general marketplace listings) ----
     match /products/{productId} {
       allow read: if isSignedIn();
+      // reservedTransactionId is set by Cloud Functions while a buyer has an
+      // open paid transaction on this listing. While it is set, the seller
+      // cannot edit or delete the listing, and cannot set or clear it.
       allow create: if isSignedIn()
         && request.resource.data.sellerId == request.auth.uid
-        && !('sellerPhone' in request.resource.data);
+        && !('sellerPhone' in request.resource.data)
+        && !('reservedTransactionId' in request.resource.data);
       allow update: if isOwner(resource.data.sellerId)
         && request.resource.data.sellerId == resource.data.sellerId
-        && !('sellerPhone' in request.resource.data);
-      allow delete: if isOwner(resource.data.sellerId);
+        && !('sellerPhone' in request.resource.data)
+        && resource.data.get('reservedTransactionId', null) == null
+        && !('reservedTransactionId' in request.resource.data);
+      allow delete: if isOwner(resource.data.sellerId)
+        && resource.data.get('reservedTransactionId', null) == null;
     }
 
     // ---- foods (fresh food listings) ----

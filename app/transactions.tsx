@@ -28,7 +28,9 @@ type TransactionStatus =
   | "meetup_ready"
   | "completed"
   | "cancelled"
-  | "rejected";
+  | "rejected"
+  | "refund_pending"
+  | "refunded";
 
 type PaymentStatus =
   | "unpaid"
@@ -42,6 +44,7 @@ type EscrowStatus =
   | "held"
   | "ready_to_release"
   | "released"
+  | "refunded"
   | "not_applicable";
 
 type MeetupStatus = "not_ready" | "ready" | "done";

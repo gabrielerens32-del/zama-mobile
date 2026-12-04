@@ -33,6 +33,8 @@ type TransactionAction =
   | "rejectCashPayment"
   | "approveEft"
   | "rejectEft"
+  | "cancelPaidTransaction"
+  | "approveRefund"
   | "prepareMeetup"
   | "completeMeetup";
 
@@ -249,6 +251,8 @@ export function createTransactionWorkflow(db: Firestore) {
       "rejectCashPayment",
       "approveEft",
       "rejectEft",
+      "cancelPaidTransaction",
+      "approveRefund",
       "prepareMeetup",
       "completeMeetup",
     ];
@@ -256,11 +260,12 @@ export function createTransactionWorkflow(db: Firestore) {
       throw new HttpsError("invalid-argument", "Unknown transaction action.");
     }
 
-    const adminAction = action === "approveEft" || action === "rejectEft";
+    const adminAction =
+      action === "approveEft" || action === "rejectEft" || action === "approveRefund";
     if (adminAction) {
       const adminSnap = await db.collection("users").doc(uid).get();
       if (!adminSnap.exists || adminSnap.data()?.isAdmin !== true) {
-        throw new HttpsError("permission-denied", "Only an authorised Zama administrator can review EFT payments.");
+        throw new HttpsError("permission-denied", "Only an authorised Zama administrator can review EFT payments and refunds.");
       }
     }
 
@@ -396,6 +401,7 @@ export function createTransactionWorkflow(db: Firestore) {
         firestoreTransaction.update(productRef, {
           status: "sold",
           isSold: true,
+          reservedTransactionId: FieldValue.delete(),
           updatedAt: FieldValue.serverTimestamp(),
         });
         firestoreTransaction.delete(secretRef);
@@ -584,6 +590,9 @@ export function createTransactionWorkflow(db: Firestore) {
             transactionId
           );
 
+          // Reserve the listing so the seller cannot delete or edit it while
+          // a buyer has an open paid transaction.
+          firestoreTransaction.update(productRef, { reservedTransactionId: transactionId });
           firestoreTransaction.update(transactionRef, {
             status: "paid_secure",
             paymentStatus: "paid",
@@ -636,6 +645,7 @@ export function createTransactionWorkflow(db: Firestore) {
             transactionId
           );
 
+          firestoreTransaction.update(productRef, { reservedTransactionId: transactionId });
           firestoreTransaction.update(transactionRef, {
             status: "paid_secure",
             paymentStatus: "paid",
@@ -663,6 +673,66 @@ export function createTransactionWorkflow(db: Firestore) {
             paymentStatus: "failed",
             escrowStatus: "not_funded",
             lastActionBy: "admin",
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          break;
+        }
+
+        case "cancelPaidTransaction": {
+          const isBuyer = data.buyerId === uid;
+          const isSeller = data.sellerId === uid;
+          if (!isBuyer && !isSeller) {
+            throw new HttpsError("permission-denied", "You are not part of this transaction.");
+          }
+          if (!SECURED_STATUSES.includes(String(data.status)) || !paymentIsSecured(data)) {
+            throw new HttpsError("failed-precondition", "This transaction cannot be cancelled at this stage.");
+          }
+          const reason =
+            typeof request.data?.reason === "string" ? request.data.reason.trim().slice(0, 300) : "";
+          const productRef = db.collection("products").doc(String(data.productId || ""));
+          const secretRef = db.collection("transactionMeetupSecrets").doc(transactionId);
+          const productSnap = await firestoreTransaction.get(productRef);
+          const role = isBuyer ? "buyer" : "seller";
+
+          // Cash was never held by Zama, so there is nothing to refund. An EFT
+          // payment is held by Zama, so it moves to an admin-reviewed refund.
+          const outcome =
+            data.paymentMethod === "cash"
+              ? { status: "cancelled", paymentStatus: "unpaid", escrowStatus: "not_applicable" }
+              : { status: "refund_pending", escrowStatus: "held", refundRequestedBy: role };
+
+          firestoreTransaction.update(transactionRef, {
+            ...outcome,
+            meetupStatus: "not_ready",
+            cancelReason: reason,
+            cancelledBy: role,
+            lastActionBy: role,
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          firestoreTransaction.delete(secretRef);
+          if (productSnap.exists && productSnap.data()?.reservedTransactionId === transactionId) {
+            firestoreTransaction.update(productRef, { reservedTransactionId: FieldValue.delete() });
+          }
+          break;
+        }
+
+        case "approveRefund": {
+          if (!adminAction) {
+            throw new HttpsError("permission-denied", "Administrator access is required.");
+          }
+          if (
+            data.status !== "refund_pending" ||
+            data.paymentMethod !== "eft" ||
+            data.escrowStatus !== "held"
+          ) {
+            throw new HttpsError("failed-precondition", "This transaction is not awaiting a refund.");
+          }
+          firestoreTransaction.update(transactionRef, {
+            status: "refunded",
+            paymentStatus: "refunded",
+            escrowStatus: "refunded",
+            lastActionBy: "admin",
+            refundedAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
           });
           break;

@@ -32,6 +32,17 @@ type PendingEftTransaction = {
   devPaymentNote: string | null;
 };
 
+type RefundTransaction = {
+  id: string;
+  productTitle: string;
+  buyerPhone: string;
+  sellerPhone: string;
+  amount: number;
+  paymentReference: string | null;
+  cancelReason: string | null;
+  cancelledBy: string | null;
+};
+
 export default function AdminEftReviewScreen() {
   const router = useRouter();
 
@@ -40,6 +51,7 @@ export default function AdminEftReviewScreen() {
   const [transactions, setTransactions] = useState<PendingEftTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [refunds, setRefunds] = useState<RefundTransaction[]>([]);
 
   useEffect(() => {
     const checkAdmin = async () => {
@@ -96,6 +108,61 @@ export default function AdminEftReviewScreen() {
 
     return unsubscribe;
   }, [isAdmin]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+
+    const q = query(
+      collection(db, "transactions"),
+      where("status", "==", "refund_pending"),
+      where("paymentMethod", "==", "eft")
+    );
+
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        setRefunds(
+          snapshot.docs.map((docItem) => {
+            const data = docItem.data();
+            return {
+              id: docItem.id,
+              productTitle: data.productTitle,
+              buyerPhone: data.buyerPhone,
+              sellerPhone: data.sellerPhone,
+              amount: Number(data.acceptedAmount ?? data.currentAmount ?? 0),
+              paymentReference: data.paymentReference || null,
+              cancelReason: data.cancelReason || null,
+              cancelledBy: data.cancelledBy || null,
+            };
+          })
+        );
+      },
+      () => setRefunds([])
+    );
+  }, [isAdmin]);
+
+  const handleRefund = (transactionId: string) => {
+    Alert.alert(
+      "Mark as refunded?",
+      "Only confirm after you have returned the money to the buyer's bank account.",
+      [
+        { text: "Not yet", style: "cancel" },
+        {
+          text: "Mark refunded",
+          onPress: async () => {
+            try {
+              setProcessingId(transactionId);
+              await runTransactionAction("approveRefund", transactionId);
+            } catch (error: any) {
+              Alert.alert("Error", error.message || "Could not record this refund.");
+            } finally {
+              setProcessingId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const handleApprove = async (transactionId: string) => {
     try {
@@ -182,6 +249,74 @@ export default function AdminEftReviewScreen() {
           data={transactions}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ padding: Brand.spacing.containerMargin, paddingBottom: 40 }}
+          ListHeaderComponent={
+            refunds.length > 0 ? (
+              <View style={{ marginBottom: 8 }}>
+                <Text style={{ fontWeight: "800", fontSize: 16, color: Brand.color.onSurface, marginBottom: 10 }}>
+                  Refunds waiting ({refunds.length})
+                </Text>
+                {refunds.map((refund) => {
+                  const busy = processingId === refund.id;
+                  return (
+                    <View
+                      key={refund.id}
+                      style={{
+                        backgroundColor: Brand.color.surfaceContainerLowest,
+                        borderRadius: Brand.radius.xxl,
+                        padding: 16,
+                        marginBottom: 14,
+                        borderWidth: 1,
+                        borderColor: Brand.color.error,
+                      }}
+                    >
+                      <Text style={{ fontWeight: "800", fontSize: 16, color: Brand.color.onSurface }}>
+                        {refund.productTitle}
+                      </Text>
+                      <Text style={{ marginTop: 8, fontWeight: "900", fontSize: 20, color: Brand.color.primary }}>
+                        Refund N$ {refund.amount.toFixed(2)}
+                      </Text>
+                      <Text style={{ marginTop: 6, color: Brand.color.onSurfaceVariant }}>
+                        Reference: {refund.paymentReference || "-"}
+                      </Text>
+                      <Text style={{ marginTop: 2, color: Brand.color.onSurfaceVariant }}>
+                        Buyer: {refund.buyerPhone}
+                      </Text>
+                      <Text style={{ marginTop: 2, color: Brand.color.onSurfaceVariant }}>
+                        Cancelled by: {refund.cancelledBy || "-"}
+                      </Text>
+                      {refund.cancelReason ? (
+                        <Text style={{ marginTop: 6, color: Brand.color.onSurfaceVariant, fontStyle: "italic" }}>
+                          "{refund.cancelReason}"
+                        </Text>
+                      ) : null}
+                      <TouchableOpacity
+                        onPress={() => handleRefund(refund.id)}
+                        disabled={busy}
+                        style={{
+                          marginTop: 14,
+                          height: 46,
+                          borderRadius: Brand.radius.full,
+                          backgroundColor: Brand.color.primary,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          opacity: busy ? 0.6 : 1,
+                        }}
+                      >
+                        {busy ? (
+                          <ActivityIndicator color={Brand.color.onPrimary} />
+                        ) : (
+                          <Text style={{ color: Brand.color.onPrimary, fontWeight: "700" }}>Mark refunded</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+                <Text style={{ fontWeight: "800", fontSize: 16, color: Brand.color.onSurface, marginTop: 6, marginBottom: 10 }}>
+                  EFT payments to review
+                </Text>
+              </View>
+            ) : null
+          }
           ListEmptyComponent={
             <View style={{ alignItems: "center", paddingTop: 60 }}>
               <Ionicons name="checkmark-done-circle-outline" size={40} color={Brand.color.outline} />

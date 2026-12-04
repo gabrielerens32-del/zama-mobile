@@ -29,7 +29,9 @@ type TransactionStatus =
   | "meetup_ready"
   | "completed"
   | "cancelled"
-  | "rejected";
+  | "rejected"
+  | "refund_pending"
+  | "refunded";
 
 type PaymentStatus =
   | "unpaid"
@@ -43,6 +45,7 @@ type EscrowStatus =
   | "held"
   | "ready_to_release"
   | "released"
+  | "refunded"
   | "not_applicable";
 
 type MeetupStatus = "not_ready" | "ready" | "done";
@@ -195,6 +198,10 @@ export default function TransactionDetailsScreen() {
         return "Cancelled";
       case "rejected":
         return "Rejected";
+      case "refund_pending":
+        return "Cancelled — refund pending";
+      case "refunded":
+        return "Refunded";
       default:
         return "Loading";
     }
@@ -510,6 +517,45 @@ export default function TransactionDetailsScreen() {
     } finally {
       setMeetupLoading(false);
     }
+  };
+
+  const canCancelPaid =
+    (isBuyer || isSeller) &&
+    (transaction?.status === "paid_secure" || transaction?.status === "meetup_ready");
+
+  const handleCancelPaid = () => {
+    if (!transaction || !canCancelPaid) return;
+
+    const isCash = transaction.paymentMethod === "cash";
+    Alert.alert(
+      "Cancel this purchase?",
+      isCash
+        ? "The deal will be cancelled and the listing will become available again."
+        : "The deal will be cancelled. Zama will review and return the buyer's payment.",
+      [
+        { text: "Keep deal", style: "cancel" },
+        {
+          text: "Cancel purchase",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setActionLoading(true);
+              await runAction("cancelPaidTransaction");
+              Alert.alert(
+                isCash ? "Purchase cancelled" : "Refund requested",
+                isCash
+                  ? "The deal has been cancelled."
+                  : "Zama will review the refund and contact you."
+              );
+            } catch (error: any) {
+              Alert.alert("Error", error?.message || "Could not cancel this purchase.");
+            } finally {
+              setActionLoading(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleCompleteMeetupManually = async () => {
@@ -1276,6 +1322,25 @@ export default function TransactionDetailsScreen() {
             the buyer nor the seller needs to do anything else right now.
           </Text>
         </View>
+      )}
+
+      {canCancelPaid && (
+        <TouchableOpacity
+          onPress={handleCancelPaid}
+          disabled={actionLoading}
+          style={{
+            marginTop: 18,
+            height: 48,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: "#dc2626",
+            alignItems: "center",
+            justifyContent: "center",
+            opacity: actionLoading ? 0.6 : 1,
+          }}
+        >
+          <Text style={{ color: "#dc2626", fontWeight: "700" }}>Cancel purchase</Text>
+        </TouchableOpacity>
       )}
 
       {sellerCanPrepareMeetup && (

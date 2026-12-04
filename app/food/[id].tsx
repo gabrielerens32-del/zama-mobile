@@ -13,7 +13,6 @@ import {
   useLocalSearchParams,
 } from 'expo-router';
 
-import { auth } from '../../lib/firebase';
 
 import { useFood } from '../../context/FoodContext';
 
@@ -25,14 +24,11 @@ export default function FoodDetailsScreen() {
   const { id } =
     useLocalSearchParams();
 
-  const { foods, reduceStock } =
+  const { foods } =
     useFood();
 
   const { placeOrder } =
     useFoodOrders();
-
-  const currentUser =
-    auth.currentUser;
 
   const food = foods.find(
     (item) => item.id === id
@@ -70,58 +66,10 @@ export default function FoodDetailsScreen() {
         }
 
         const orderId =
-          await placeOrder({
-            foodId: food.id,
-
-            foodName:
-              food.name,
-
-            foodImage:
-              food.image,
-
-            quantity: 1,
-
-            totalPrice:
-              numericPrice,
-
-            buyerId:
-              currentUser?.uid ||
-              '',
-
-            buyerName:
-              currentUser?.displayName ||
-              'Buyer',
-
-            buyerPhone:
-              '0812345678',
-
-            sellerId:
-              food.sellerId,
-
-            sellerName:
-              food.sellerName,
-
-            sellerPhone:
-              food.sellerPhone ||
-              '0812345678',
-
-            paymentMethod:
-              'Cash',
-
-            deliveryMethod:
-              food.delivery,
-
-            status:
-              'Pending',
-
-            createdAt:
-              Date.now(),
-          } as any);
-
-        await reduceStock(
-          food.id,
-          1
-        );
+          await placeOrder(
+            food.id,
+            1
+          );
 
         setTimeout(() => {
           router.push(

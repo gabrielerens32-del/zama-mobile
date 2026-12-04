@@ -11,6 +11,7 @@ import {
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { createFoodWorkflow } from "./foodWorkflow";
 import { createTransactionWorkflow } from "./transactionWorkflow";
 
 initializeApp();
@@ -20,6 +21,11 @@ const transactionWorkflow = createTransactionWorkflow(db);
 export const createMarketplaceTransaction = transactionWorkflow.createMarketplaceTransaction;
 export const manageTransaction = transactionWorkflow.manageTransaction;
 export const getMeetupCredentials = transactionWorkflow.getMeetupCredentials;
+
+const foodWorkflow = createFoodWorkflow(db);
+export const placeFoodOrder = foodWorkflow.placeFoodOrder;
+export const updateFoodOrderStatus = foodWorkflow.updateFoodOrderStatus;
+export const submitFoodReview = foodWorkflow.submitFoodReview;
 
 const corsHandler = cors({ origin: true });
 

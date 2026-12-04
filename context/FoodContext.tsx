@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 
 import { db } from '../lib/firebase';
+import { submitFoodReviewRequest } from '../lib/foodActions';
 
 import {
     FoodItem,
@@ -39,10 +40,6 @@ type FoodContextType = {
     foodId: string
   ) => Promise<void>;
 
-  reduceStock: (
-    foodId: string,
-    amount: number
-  ) => Promise<void>;
 };
 
 const FoodContext =
@@ -108,48 +105,18 @@ export function FoodProvider({
     );
   };
 
+  // Ratings are calculated on the server so one user cannot overwrite
+  // another's review or set an arbitrary average.
   const addReview = async (
     foodId: string,
     review: FoodReview
   ) => {
-    const food = foods.find(
-      (item) => item.id === foodId
-    );
-
-    if (!food) return;
-
-    const reviews =
-      food.reviewList || [];
-
-    const updatedReviews = [
-      ...reviews,
-      review,
-    ];
-
-    const averageRating =
-      updatedReviews.reduce(
-        (sum, item) =>
-          sum + item.rating,
-        0
-      ) /
-      updatedReviews.length;
-
-    await updateDoc(
-      doc(db, 'foods', foodId),
-      {
-        reviewList:
-          updatedReviews,
-
-        reviews:
-          updatedReviews.length,
-
-        rating: Number(
-          averageRating.toFixed(
-            1
-          )
-        ),
-      }
-    );
+    await submitFoodReviewRequest({
+      foodId,
+      rating: review.rating,
+      comment: review.comment,
+      userName: review.userName,
+    });
   };
 
   const toggleAvailability =
@@ -169,31 +136,6 @@ export function FoodProvider({
       );
     };
 
-  const reduceStock = async (
-    foodId: string,
-    amount: number
-  ) => {
-    const food = foods.find(
-      (item) => item.id === foodId
-    );
-
-    if (!food) return;
-
-    const newQuantity =
-      food.quantity - amount;
-
-    await updateDoc(
-      doc(db, 'foods', foodId),
-      {
-        quantity:
-          newQuantity,
-
-        available:
-          newQuantity > 0,
-      }
-    );
-  };
-
   return (
     <FoodContext.Provider
       value={{
@@ -201,7 +143,6 @@ export function FoodProvider({
         addFood,
         addReview,
         toggleAvailability,
-        reduceStock,
       }}
     >
       {children}

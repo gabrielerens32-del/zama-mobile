@@ -50,34 +50,31 @@ service cloud.firestore {
     }
 
     // ---- foods (fresh food listings) ----
+    // Ratings and reviews are written only by the submitFoodReview Cloud
+    // Function. Stock is changed only by placeFoodOrder and
+    // updateFoodOrderStatus. Sellers keep control of their own listing.
     match /foods/{foodId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
-        && request.resource.data.sellerId == request.auth.uid;
-      allow update: if (isOwner(resource.data.sellerId)
-            && request.resource.data.sellerId == resource.data.sellerId)
-        || (isSignedIn()
-            && request.resource.data.sellerId == resource.data.sellerId
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['reviewList', 'rating', 'reviews']));
+        && request.resource.data.sellerId == request.auth.uid
+        && request.resource.data.get('reviews', 0) == 0
+        && request.resource.data.get('reviewList', []).size() == 0;
+      allow update: if isOwner(resource.data.sellerId)
+        && request.resource.data.sellerId == resource.data.sellerId
+        && !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['rating', 'reviews', 'reviewList']);
       allow delete: if isOwner(resource.data.sellerId);
     }
 
     // ---- foodOrders ----
+    // Participants may read their own orders. Orders are created and moved
+    // between statuses only by Cloud Functions, so a client cannot choose
+    // its own price or skip a status.
     match /foodOrders/{orderId} {
       allow read: if isSignedIn()
         && (request.auth.uid == resource.data.buyerId
             || request.auth.uid == resource.data.sellerId);
-      allow create: if isSignedIn()
-        && request.resource.data.buyerId == request.auth.uid;
-      allow update: if isSignedIn()
-        && (request.auth.uid == resource.data.buyerId
-            || request.auth.uid == resource.data.sellerId)
-        && request.resource.data.buyerId == resource.data.buyerId
-        && request.resource.data.sellerId == resource.data.sellerId
-        && request.resource.data.foodId == resource.data.foodId
-        && request.resource.data.totalPrice == resource.data.totalPrice;
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
     // ---- transactions (payment / meetup records AND negotiation) ----

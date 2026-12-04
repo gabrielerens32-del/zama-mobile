@@ -154,14 +154,91 @@ test("food listing owners cannot transfer seller ownership", async () => {
   await assertFails(deleteDoc(doc(dbFor("outsider-1"), "foods", "food-1")));
 });
 
-test("food order participant access remains functional", async () => {
+test("food ratings and reviews cannot be written from the client", async () => {
+  const outsiderDb = dbFor("outsider-1");
+  const sellerDb = dbFor("seller-1");
+
+  // A signed-in user who is not the seller can no longer touch reviews or ratings.
+  await assertFails(updateDoc(doc(outsiderDb, "foods", "food-1"), { rating: 5 }));
+  await assertFails(
+    updateDoc(doc(outsiderDb, "foods", "food-1"), {
+      reviewList: [{ userId: "outsider-1", rating: 5, comment: "great" }],
+      reviews: 2,
+    })
+  );
+
+  // The seller cannot fake their own rating either.
+  await assertFails(updateDoc(doc(sellerDb, "foods", "food-1"), { rating: 5 }));
+  await assertFails(updateDoc(doc(sellerDb, "foods", "food-1"), { reviewList: [], reviews: 0 }));
+});
+
+test("food listings cannot start with pre-filled reviews", async () => {
+  const sellerDb = dbFor("seller-1");
+
+  await assertSucceeds(
+    setDoc(doc(sellerDb, "foods", "food-new"), {
+      sellerId: "seller-1",
+      name: "New meal",
+      rating: 5,
+      reviews: 0,
+      reviewList: [],
+    })
+  );
+  await assertFails(
+    setDoc(doc(sellerDb, "foods", "food-fake-reviews"), {
+      sellerId: "seller-1",
+      name: "Fake reviews",
+      rating: 5,
+      reviews: 20,
+      reviewList: [{ userId: "x", rating: 5, comment: "great" }],
+    })
+  );
+});
+
+test("food orders are read-only for participants and written by Cloud Functions", async () => {
   const buyerDb = dbFor("buyer-1");
+  const sellerDb = dbFor("seller-1");
   const order = doc(buyerDb, "foodOrders", "food-order-1");
 
+  // Participants can read their order.
   await assertSucceeds(getDoc(order));
-  await assertSucceeds(updateDoc(order, { status: "accepted" }));
-  await assertFails(updateDoc(order, { buyerId: "outsider-1" }));
+  await assertSucceeds(getDoc(doc(sellerDb, "foodOrders", "food-order-1")));
   await assertFails(getDoc(doc(dbFor("outsider-1"), "foodOrders", "food-order-1")));
+
+  // Neither side can change status or price directly.
+  await assertFails(updateDoc(order, { status: "Delivered" }));
+  await assertFails(updateDoc(order, { totalPrice: 0 }));
+  await assertFails(updateDoc(doc(sellerDb, "foodOrders", "food-order-1"), { status: "Accepted" }));
+  await assertFails(deleteDoc(order));
+
+  // A buyer cannot create an order with a price they chose.
+  await assertFails(
+    setDoc(doc(buyerDb, "foodOrders", "food-order-forged"), {
+      buyerId: "buyer-1",
+      sellerId: "seller-1",
+      foodId: "food-1",
+      totalPrice: 0,
+      status: "Pending",
+    })
+  );
+});
+
+test("food order queries must be limited to the signed-in participant", async () => {
+  const buyerDb = dbFor("buyer-1");
+
+  // This is the query shape the app now uses.
+  await assertSucceeds(
+    getDocs(query(collection(buyerDb, "foodOrders"), where("buyerId", "==", "buyer-1")))
+  );
+  await assertSucceeds(
+    getDocs(query(collection(dbFor("seller-1"), "foodOrders"), where("sellerId", "==", "seller-1")))
+  );
+
+  // The old unfiltered listener is denied, because rules do not filter results.
+  await assertFails(getDocs(collection(buyerDb, "foodOrders")));
+  await assertFails(
+    getDocs(query(collection(buyerDb, "foodOrders"), where("buyerId", "==", "seller-1")))
+  );
 });
 
 test("unlisted collections remain denied", async () => {

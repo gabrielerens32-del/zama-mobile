@@ -41,7 +41,8 @@ type EscrowStatus =
   | "not_funded"
   | "held"
   | "ready_to_release"
-  | "released";
+  | "released"
+  | "not_applicable";
 
 type MeetupStatus = "not_ready" | "ready" | "done";
 

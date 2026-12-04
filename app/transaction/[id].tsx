@@ -42,7 +42,8 @@ type EscrowStatus =
   | "not_funded"
   | "held"
   | "ready_to_release"
-  | "released";
+  | "released"
+  | "not_applicable";
 
 type MeetupStatus = "not_ready" | "ready" | "done";
 
@@ -612,7 +613,9 @@ export default function TransactionDetailsScreen() {
   const sellerCanPrepareMeetup =
     isSeller &&
     transaction.paymentStatus === "paid" &&
-    transaction.escrowStatus === "held" &&
+    (transaction.escrowStatus === "held" ||
+      (transaction.paymentMethod === "cash" &&
+        transaction.escrowStatus === "not_applicable")) &&
     (transaction.status === "paid_secure" ||
       (transaction.status === "meetup_ready" &&
         (meetupCredentialsUnavailable ||
@@ -765,7 +768,9 @@ export default function TransactionDetailsScreen() {
         <Text style={{ marginTop: 8, color: "#64748b" }}>
           Escrow:{" "}
           <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-            {transaction.escrowStatus}
+            {transaction.escrowStatus === "not_applicable"
+              ? "n/a (cash)"
+              : transaction.escrowStatus}
           </Text>
         </Text>
 

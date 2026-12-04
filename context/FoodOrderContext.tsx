@@ -7,14 +7,17 @@ import {
 } from 'react';
 
 import {
-  addDoc,
   collection,
-  doc,
   onSnapshot,
-  updateDoc,
+  query,
+  where,
 } from 'firebase/firestore';
 
-import { db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
+import {
+  placeFoodOrderRequest,
+  updateFoodOrderStatusRequest,
+} from '../lib/foodActions';
 
 import {
   FoodOrder,
@@ -25,7 +28,8 @@ type FoodOrderContextType = {
   orders: FoodOrder[];
 
   placeOrder: (
-    order: FoodOrder
+    foodId: string,
+    quantity: number
   ) => Promise<string>;
 
   updateOrderStatus: (
@@ -47,78 +51,83 @@ export function FoodOrderProvider({
   const [orders, setOrders] =
     useState<FoodOrder[]>([]);
 
+  const [uid, setUid] =
+    useState<string | null>(
+      auth.currentUser?.uid ?? null
+    );
+
   useEffect(() => {
-    const unsubscribe =
-      onSnapshot(
-        collection(
-          db,
-          'foodOrders'
-        ),
-        (snapshot) => {
-          const orderData =
-            snapshot.docs.map(
-              (docItem) => ({
-                ...docItem.data(),
-
-                id: docItem.id,
-              })
-            ) as FoodOrder[];
-
-          setOrders(orderData);
-        }
-      );
-
-    return unsubscribe;
+    return auth.onAuthStateChanged(
+      (user) => setUid(user?.uid ?? null)
+    );
   }, []);
 
-  const placeOrder =
-    async (
-      order: FoodOrder
-    ) => {
-      const docRef =
-        await addDoc(
-          collection(
-            db,
-            'foodOrders'
-          ),
-          {
-            ...order,
+  // Firestore rules do not filter results, so the queries must themselves
+  // be limited to orders the signed-in user is part of (as buyer or seller).
+  useEffect(() => {
+    if (!uid) {
+      setOrders([]);
+      return;
+    }
 
-            createdAt:
-              Date.now(),
-          }
-        );
+    let asBuyer: FoodOrder[] = [];
+    let asSeller: FoodOrder[] = [];
 
-      await updateDoc(
-        doc(
-          db,
-          'foodOrders',
-          docRef.id
-        ),
-        {
-          id: docRef.id,
-        }
+    const publish = () => {
+      const merged = new Map<string, FoodOrder>();
+      [...asBuyer, ...asSeller].forEach(
+        (order) => merged.set(order.id, order)
       );
-
-      return docRef.id;
+      setOrders(Array.from(merged.values()));
     };
 
-  const updateOrderStatus =
-    async (
-      orderId: string,
-      status: FoodOrderStatus
-    ) => {
-      await updateDoc(
-        doc(
-          db,
-          'foodOrders',
-          orderId
-        ),
-        {
-          status,
-        }
-      );
+    const toOrders = (
+      docs: { id: string; data: () => unknown }[]
+    ) =>
+      docs.map((docItem) => ({
+        ...(docItem.data() as object),
+        id: docItem.id,
+      })) as FoodOrder[];
+
+    const unsubBuyer = onSnapshot(
+      query(
+        collection(db, 'foodOrders'),
+        where('buyerId', '==', uid)
+      ),
+      (snapshot) => {
+        asBuyer = toOrders(snapshot.docs);
+        publish();
+      }
+    );
+
+    const unsubSeller = onSnapshot(
+      query(
+        collection(db, 'foodOrders'),
+        where('sellerId', '==', uid)
+      ),
+      (snapshot) => {
+        asSeller = toOrders(snapshot.docs);
+        publish();
+      }
+    );
+
+    return () => {
+      unsubBuyer();
+      unsubSeller();
     };
+  }, [uid]);
+
+  // The server reads the price and stock from the food listing, so the
+  // client only says which food and how many.
+  const placeOrder = async (
+    foodId: string,
+    quantity: number
+  ) => placeFoodOrderRequest(foodId, quantity);
+
+  const updateOrderStatus = async (
+    orderId: string,
+    status: FoodOrderStatus
+  ) => updateFoodOrderStatusRequest(orderId, status);
 
   return (
     <FoodOrderContext.Provider

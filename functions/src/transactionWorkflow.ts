@@ -1,10 +1,25 @@
 import * as crypto from "crypto";
 import { getAuth } from "firebase-admin/auth";
-import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 
 const MIN_NEGOTIATION_PERCENT = 0.5;
 const MEETUP_TTL_MS = 30 * 60 * 1000;
+const COMMISSION_RATE = 0.15;
+
+// Statuses in which a transaction still blocks the same buyer from opening
+// another one on the same listing.
+const ACTIVE_STATUSES = [
+  "awaiting_seller_response",
+  "awaiting_buyer_response",
+  "awaiting_payment",
+  "payment_submitted",
+  "paid_secure",
+  "meetup_ready",
+];
+
+// Statuses in which payment has been confirmed for a listing.
+const SECURED_STATUSES = ["paid_secure", "meetup_ready"];
 
 type TransactionAction =
   | "acceptOffer"
@@ -54,6 +69,50 @@ function validAmount(value: unknown, minimum: number, maximum: number): number {
   return amount;
 }
 
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+// Snapshot of the commission split, stored on the transaction when the price
+// is agreed so later rate changes never alter a transaction already agreed.
+function commissionFields(amount: number) {
+  const commissionAmount = roundMoney(amount * COMMISSION_RATE);
+  return {
+    commissionRate: COMMISSION_RATE,
+    commissionAmount,
+    sellerNetAmount: roundMoney(amount - commissionAmount),
+  };
+}
+
+// Online (EFT) payments are held by Zama. Cash is handed over in person, so
+// Zama holds nothing: it is "secured" only in the sense that both sides have
+// confirmed it, and escrow does not apply.
+function paymentIsSecured(data: DocumentData): boolean {
+  if (data.paymentStatus !== "paid") return false;
+  if (data.escrowStatus === "held") return true;
+  return data.paymentMethod === "cash" && data.escrowStatus === "not_applicable";
+}
+
+async function assertNoOtherSecuredTransaction(
+  db: Firestore,
+  firestoreTransaction: Transaction,
+  productId: string,
+  transactionId: string
+): Promise<void> {
+  const others = await firestoreTransaction.get(
+    db.collection("transactions").where("productId", "==", productId).limit(50)
+  );
+  const alreadySecured = others.docs.some(
+    (doc) => doc.id !== transactionId && SECURED_STATUSES.includes(String(doc.data().status))
+  );
+  if (alreadySecured) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Another buyer's payment for this listing has already been confirmed."
+    );
+  }
+}
+
 function assertListingAvailable(product: DocumentData | undefined, sellerId: string): void {
   if (!product || product.sellerId !== sellerId || product.isSold === true || product.status !== "active") {
     throw new HttpsError("failed-precondition", "This listing is no longer available.");
@@ -92,6 +151,18 @@ export function createTransactionWorkflow(db: Firestore) {
       sellerPhone = sellerRecord.phoneNumber || "";
     } catch {
       sellerPhone = "";
+    }
+
+    const existing = await db
+      .collection("transactions")
+      .where("buyerId", "==", buyerId)
+      .where("productId", "==", productId)
+      .get();
+    if (existing.docs.some((doc) => ACTIVE_STATUSES.includes(String(doc.data().status)))) {
+      throw new HttpsError(
+        "already-exists",
+        "You already have an active transaction for this listing."
+      );
     }
 
     const transactionRef = db.collection("transactions").doc();
@@ -137,6 +208,7 @@ export function createTransactionWorkflow(db: Firestore) {
         buyerOfferAmount: amount,
         counterOfferAmount: null,
         acceptedAmount: mode === "buy_now" ? listedPrice : null,
+        ...(mode === "buy_now" ? commissionFields(listedPrice) : {}),
         mode,
         negotiationRound: mode === "offer" ? 1 : 0,
         lastActionBy: "buyer",
@@ -209,9 +281,7 @@ export function createTransactionWorkflow(db: Firestore) {
         }
         const data = transactionSnap.data()!;
         requireParticipant(uid, data, "seller");
-        const paymentIsSecured =
-          data.paymentStatus === "paid" && data.escrowStatus === "held";
-        if (!paymentIsSecured) {
+        if (!paymentIsSecured(data)) {
           throw new HttpsError("failed-precondition", "Payment must be confirmed before preparing the meetup.");
         }
 
@@ -282,8 +352,7 @@ export function createTransactionWorkflow(db: Firestore) {
         if (
           data.status !== "meetup_ready" ||
           data.meetupStatus !== "ready" ||
-          data.paymentStatus !== "paid" ||
-          data.escrowStatus !== "held"
+          !paymentIsSecured(data)
         ) {
           throw new HttpsError("failed-precondition", "This meetup is not ready to complete.");
         }
@@ -318,7 +387,8 @@ export function createTransactionWorkflow(db: Firestore) {
         firestoreTransaction.update(transactionRef, {
           status: "completed",
           meetupStatus: "done",
-          escrowStatus: "ready_to_release",
+          // Cash was settled in person, so there is no escrow to release.
+          escrowStatus: data.paymentMethod === "cash" ? "not_applicable" : "ready_to_release",
           lastActionBy: "buyer",
           completedAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
@@ -353,6 +423,7 @@ export function createTransactionWorkflow(db: Firestore) {
           );
           firestoreTransaction.update(transactionRef, {
             acceptedAmount: amount,
+            ...commissionFields(amount),
             currentAmount: amount,
             status: "awaiting_payment",
             paymentStatus: "unpaid",
@@ -414,6 +485,7 @@ export function createTransactionWorkflow(db: Firestore) {
           );
           firestoreTransaction.update(transactionRef, {
             acceptedAmount: amount,
+            ...commissionFields(amount),
             currentAmount: amount,
             status: "awaiting_payment",
             paymentStatus: "unpaid",
@@ -505,11 +577,19 @@ export function createTransactionWorkflow(db: Firestore) {
           const productRef = db.collection("products").doc(String(data.productId || ""));
           const productSnap = await firestoreTransaction.get(productRef);
           assertListingAvailable(productSnap.data(), String(data.sellerId || ""));
+          await assertNoOtherSecuredTransaction(
+            db,
+            firestoreTransaction,
+            String(data.productId || ""),
+            transactionId
+          );
 
           firestoreTransaction.update(transactionRef, {
             status: "paid_secure",
             paymentStatus: "paid",
-            escrowStatus: "held",
+            // Zama does not hold cash, so escrow does not apply.
+            escrowStatus: "not_applicable",
+            settlement: "direct_cash",
             lastActionBy: "seller",
             updatedAt: FieldValue.serverTimestamp(),
           });
@@ -549,11 +629,18 @@ export function createTransactionWorkflow(db: Firestore) {
           const productRef = db.collection("products").doc(String(data.productId || ""));
           const productSnap = await firestoreTransaction.get(productRef);
           assertListingAvailable(productSnap.data(), String(data.sellerId || ""));
+          await assertNoOtherSecuredTransaction(
+            db,
+            firestoreTransaction,
+            String(data.productId || ""),
+            transactionId
+          );
 
           firestoreTransaction.update(transactionRef, {
             status: "paid_secure",
             paymentStatus: "paid",
             escrowStatus: "held",
+            settlement: "escrow",
             lastActionBy: "admin",
             updatedAt: FieldValue.serverTimestamp(),
           });
@@ -603,8 +690,7 @@ export function createTransactionWorkflow(db: Firestore) {
     if (
       transaction.status !== "meetup_ready" ||
       transaction.meetupStatus !== "ready" ||
-      transaction.paymentStatus !== "paid" ||
-      transaction.escrowStatus !== "held"
+      !paymentIsSecured(transaction)
     ) {
       throw new HttpsError("failed-precondition", "Meetup credentials are not available.");
     }

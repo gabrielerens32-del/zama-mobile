@@ -16,9 +16,9 @@ import {
   useLocalSearchParams,
 } from 'expo-router';
 
-import {
-  useFoodChat,
-} from '../../context/FoodChatContext';
+import { auth } from '../../lib/firebase';
+import { sendFoodMessageRequest } from '../../lib/foodActions';
+import { useOrderMessages } from '../../hooks/useOrderMessages';
 
 import {
   useFoodOrders,
@@ -31,13 +31,18 @@ export default function FoodChatScreen() {
   const { orders } =
     useFoodOrders();
 
-  const {
-    sendMessage,
-    getOrderMessages,
-  } = useFoodChat();
-
   const [text, setText] =
     useState('');
+
+  const [sending, setSending] =
+    useState(false);
+
+  const messages =
+    useOrderMessages(
+      typeof orderId === 'string'
+        ? orderId
+        : undefined
+    );
 
   const order = orders.find(
     (item) =>
@@ -64,16 +69,20 @@ export default function FoodChatScreen() {
     );
   }
 
-  const messages =
-    getOrderMessages(
-      order.id
-    );
+  const uid = auth.currentUser?.uid;
+  const isSeller = !!uid && uid === order.sellerId;
+  const otherPhone = isSeller ? order.buyerPhone : order.sellerPhone;
 
-  const callSeller =
+  const callOther =
     async () => {
+      if (!otherPhone) {
+        Alert.alert('No phone number available');
+        return;
+      }
+
       try {
         await Linking.openURL(
-          `tel:${order.sellerPhone}`
+          `tel:${otherPhone}`
         );
       } catch {
         Alert.alert(
@@ -82,34 +91,27 @@ export default function FoodChatScreen() {
       }
     };
 
-  const handleSend = () => {
-    if (!text.trim()) {
+  // The server decides who is sending from the signed-in user, so this only
+  // passes the order and the text.
+  const handleSend = async () => {
+    const message = text.trim();
+
+    if (!message || sending) {
       return;
     }
 
-    const success =
-      sendMessage({
-        orderId: order.id,
-
-        senderId:
-          order.buyerId,
-
-        senderRole:
-          'buyer',
-
-        text,
-      });
-
-    if (!success) {
+    try {
+      setSending(true);
+      await sendFoodMessageRequest(order.id, message);
+      setText('');
+    } catch (error: any) {
       Alert.alert(
-        'Blocked Message',
-        'Contact details are not allowed.'
+        'Message not sent',
+        error?.message || 'Please try again.'
       );
-
-      return;
+    } finally {
+      setSending(false);
     }
-
-    setText('');
   };
 
   return (
@@ -145,14 +147,14 @@ export default function FoodChatScreen() {
 
       <TouchableOpacity
         style={styles.callButton}
-        onPress={callSeller}
+        onPress={callOther}
       >
         <Text
           style={
             styles.callButtonText
           }
         >
-          Call Seller
+          {isSeller ? 'Call Buyer' : 'Call Seller'}
         </Text>
       </TouchableOpacity>
 
@@ -169,8 +171,7 @@ export default function FoodChatScreen() {
             style={[
               styles.messageBubble,
 
-              item.senderRole ===
-              'buyer'
+              item.senderId === uid
                 ? styles.buyerBubble
                 : styles.sellerBubble,
             ]}
@@ -203,6 +204,7 @@ export default function FoodChatScreen() {
             styles.sendButton
           }
           onPress={handleSend}
+          disabled={sending}
         >
           <Text
             style={

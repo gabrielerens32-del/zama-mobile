@@ -12,7 +12,6 @@ import { View } from "react-native";
 import { Brand } from "../constants/brand";
 import { AuthProvider } from "../context/AuthContext";
 import { FavoriteFoodProvider } from "../context/FavoriteFoodContext";
-import { FoodChatProvider } from "../context/FoodChatContext";
 import { FoodProvider } from "../context/FoodContext";
 import { FoodOrderProvider } from "../context/FoodOrderContext";
 import { SellerWalletProvider } from "../context/SellerWalletContext";
@@ -55,7 +54,6 @@ export default function RootLayout() {
           <FavoriteFoodProvider>
             <FoodOrderProvider>
               <SellerWalletProvider>
-                <FoodChatProvider>
                   <Stack
                     screenOptions={{
                       headerShown: false,
@@ -76,7 +74,6 @@ export default function RootLayout() {
                     <Stack.Screen name="food-reviews/[id]" />
                     <Stack.Screen name="legal/[doc]" />
                   </Stack>
-                </FoodChatProvider>
               </SellerWalletProvider>
             </FoodOrderProvider>
           </FavoriteFoodProvider>

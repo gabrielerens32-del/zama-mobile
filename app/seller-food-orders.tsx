@@ -7,6 +7,8 @@ import {
   View,
 } from 'react-native';
 
+import { useRouter } from 'expo-router';
+
 import { auth } from '../lib/firebase';
 
 import {
@@ -18,6 +20,8 @@ import {
 } from '../types/FoodOrder';
 
 export default function SellerFoodOrdersScreen() {
+  const router = useRouter();
+
   const currentUser =
     auth.currentUser;
 
@@ -196,6 +200,21 @@ export default function SellerFoodOrdersScreen() {
                   }
                 </Text>
 
+                {item.status !== 'Cancelled' && (
+                  <TouchableOpacity
+                    style={styles.chatButton}
+                    onPress={() =>
+                      router.push(
+                        `/food-chat/${item.id}`
+                      )
+                    }
+                  >
+                    <Text style={styles.chatButtonText}>
+                      Chat with buyer
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
                 {next &&
                   buttonText && (
                     <TouchableOpacity
@@ -319,5 +338,20 @@ const styles =
       color: '#fff',
       fontWeight: 'bold',
       fontSize: 16,
+    },
+
+    chatButton: {
+      marginTop: 14,
+      padding: 13,
+      borderRadius: 12,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: '#ff6600',
+    },
+
+    chatButtonText: {
+      color: '#ff6600',
+      fontWeight: 'bold',
+      fontSize: 15,
     },
   });

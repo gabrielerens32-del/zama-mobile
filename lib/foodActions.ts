@@ -40,3 +40,15 @@ export async function submitFoodReviewRequest(review: {
 
   await callable(review);
 }
+
+export async function sendFoodMessageRequest(
+  orderId: string,
+  text: string
+): Promise<void> {
+  const callable = httpsCallable<
+    { orderId: string; text: string },
+    { success: boolean }
+  >(functions, "sendFoodMessage");
+
+  await callable({ orderId, text });
+}

@@ -7,11 +7,13 @@ import {
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
+  addDoc,
   collection,
   deleteDoc,
   doc,
   getDoc,
   getDocs,
+  orderBy,
   query,
   setDoc,
   updateDoc,
@@ -55,6 +57,14 @@ beforeEach(async () => {
       price: 1000,
       reservedTransactionId: "tx-paid",
     });
+    await setDoc(doc(db, "foodOrders", "food-order-1", "messages", "msg-1"), {
+      orderId: "food-order-1",
+      senderId: "buyer-1",
+      senderRole: "buyer",
+      text: "Is it still hot?",
+      createdAt: 1,
+    });
+    await setDoc(doc(db, "foodMessages", "legacy-msg"), { orderId: "food-order-1", text: "old chat" });
     await setDoc(doc(db, "foods", "food-1"), {
       sellerId: "seller-1",
       name: "Test meal",
@@ -202,6 +212,36 @@ test("only admins can list open paid deals across all users", async () => {
   await assertSucceeds(openDeals("admin-1"));
   // A normal user running the same query is denied, because it would match other people's deals.
   await assertFails(openDeals("buyer-1"));
+});
+
+test("only the buyer and seller of an order can read its chat", async () => {
+  const thread = (uid) => collection(dbFor(uid), "foodOrders", "food-order-1", "messages");
+
+  await assertSucceeds(getDocs(query(thread("buyer-1"), orderBy("createdAt", "asc"))));
+  await assertSucceeds(getDocs(thread("seller-1")));
+  await assertFails(getDocs(thread("outsider-1")));
+});
+
+test("chat messages cannot be written, edited or deleted from the client", async () => {
+  const buyerDb = dbFor("buyer-1");
+  const sellerDb = dbFor("seller-1");
+
+  await assertFails(
+    addDoc(collection(buyerDb, "foodOrders", "food-order-1", "messages"), {
+      senderId: "seller-1",
+      senderRole: "seller",
+      text: "forged",
+      createdAt: 2,
+    })
+  );
+  await assertFails(updateDoc(doc(buyerDb, "foodOrders", "food-order-1", "messages", "msg-1"), { text: "edited" }));
+  await assertFails(deleteDoc(doc(sellerDb, "foodOrders", "food-order-1", "messages", "msg-1")));
+});
+
+test("the old whole-collection chat is closed", async () => {
+  await assertFails(getDocs(collection(dbFor("buyer-1"), "foodMessages")));
+  await assertFails(getDoc(doc(dbFor("buyer-1"), "foodMessages", "legacy-msg")));
+  await assertFails(addDoc(collection(dbFor("buyer-1"), "foodMessages"), { text: "hi" }));
 });
 
 test("food ratings and reviews cannot be written from the client", async () => {

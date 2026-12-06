@@ -82,6 +82,16 @@ service cloud.firestore {
         && (request.auth.uid == resource.data.buyerId
             || request.auth.uid == resource.data.sellerId);
       allow create, update, delete: if false;
+
+      // Order chat. Messages are written only by the sendFoodMessage Cloud
+      // Function, which sets the sender from the signed-in user and blocks
+      // contact details. Only the buyer and seller of the order can read them.
+      match /messages/{messageId} {
+        allow read: if isSignedIn()
+          && (request.auth.uid == get(/databases/$(database)/documents/foodOrders/$(orderId)).data.buyerId
+              || request.auth.uid == get(/databases/$(database)/documents/foodOrders/$(orderId)).data.sellerId);
+        allow write: if false;
+      }
     }
 
     // ---- transactions (payment / meetup records AND negotiation) ----

@@ -230,3 +230,21 @@ test("a stranger cannot cancel a paid deal, and a completed deal cannot be cance
   await complete("seller-1", { pin: credentials.meetupPin });
   await assertCode(call("buyer-1", { action: "cancelPaidTransaction", transactionId: "tx-1" }), "failed-precondition");
 });
+
+// ---- administrator override for stuck deals ----
+
+test("an administrator can cancel a stuck paid deal and free the listing", async () => {
+  db.seed("users/admin-1", { isAdmin: true });
+  await call("admin-1", { action: "cancelPaidTransaction", transactionId: "tx-1", reason: "Both parties unresponsive" });
+
+  const transaction = db.read("transactions/tx-1");
+  assert.equal(transaction.status, "refund_pending"); // EFT money is still refunded by an admin afterwards
+  assert.equal(transaction.cancelledBy, "admin");
+  assert.equal(db.read("products/product-1").reservedTransactionId, undefined);
+});
+
+test("a user whose isAdmin flag is false cannot use the override", async () => {
+  db.seed("users/stranger-1", { isAdmin: false });
+  await assertCode(call("stranger-1", { action: "cancelPaidTransaction", transactionId: "tx-1" }), "permission-denied");
+  assert.equal(db.read("transactions/tx-1").status, "meetup_ready");
+});

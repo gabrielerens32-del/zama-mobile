@@ -80,6 +80,11 @@ function safeEqual(a: string, b: string): boolean {
   return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
+async function isAdminUser(db: Firestore, uid: string): Promise<boolean> {
+  const snap = await db.collection("users").doc(uid).get();
+  return snap.exists && snap.data()?.isAdmin === true;
+}
+
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -271,12 +276,12 @@ export function createTransactionWorkflow(db: Firestore) {
 
     const adminAction =
       action === "approveEft" || action === "rejectEft" || action === "approveRefund";
-    if (adminAction) {
-      const adminSnap = await db.collection("users").doc(uid).get();
-      if (!adminSnap.exists || adminSnap.data()?.isAdmin !== true) {
-        throw new HttpsError("permission-denied", "Only an authorised Zama administrator can review EFT payments and refunds.");
-      }
+    if (adminAction && !(await isAdminUser(db, uid))) {
+      throw new HttpsError("permission-denied", "Only an authorised Zama administrator can review EFT payments and refunds.");
     }
+    // An administrator may also cancel a paid deal that has become stuck, for
+    // example when the buyer and seller have both stopped responding.
+    const adminCanCancel = action === "cancelPaidTransaction" && (await isAdminUser(db, uid));
 
     const transactionId = requireText(request.data?.transactionId, "Transaction ID");
     const transactionRef = db.collection("transactions").doc(transactionId);
@@ -721,7 +726,7 @@ export function createTransactionWorkflow(db: Firestore) {
         case "cancelPaidTransaction": {
           const isBuyer = data.buyerId === uid;
           const isSeller = data.sellerId === uid;
-          if (!isBuyer && !isSeller) {
+          if (!isBuyer && !isSeller && !adminCanCancel) {
             throw new HttpsError("permission-denied", "You are not part of this transaction.");
           }
           if (!SECURED_STATUSES.includes(String(data.status)) || !paymentIsSecured(data)) {
@@ -732,7 +737,7 @@ export function createTransactionWorkflow(db: Firestore) {
           const productRef = db.collection("products").doc(String(data.productId || ""));
           const secretRef = db.collection("transactionMeetupSecrets").doc(transactionId);
           const productSnap = await firestoreTransaction.get(productRef);
-          const role = isBuyer ? "buyer" : "seller";
+          const role = isBuyer ? "buyer" : isSeller ? "seller" : "admin";
 
           // Cash was never held by Zama, so there is nothing to refund. An EFT
           // payment is held by Zama, so it moves to an admin-reviewed refund.

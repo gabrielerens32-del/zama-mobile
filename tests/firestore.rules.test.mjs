@@ -193,6 +193,17 @@ test("admins can read transactions for refund review", async () => {
   await assertFails(getDoc(doc(dbFor("outsider-1"), "transactions", "tx-1")));
 });
 
+test("only admins can list open paid deals across all users", async () => {
+  const openDeals = (uid) =>
+    getDocs(
+      query(collection(dbFor(uid), "transactions"), where("status", "in", ["paid_secure", "meetup_ready"]))
+    );
+
+  await assertSucceeds(openDeals("admin-1"));
+  // A normal user running the same query is denied, because it would match other people's deals.
+  await assertFails(openDeals("buyer-1"));
+});
+
 test("food ratings and reviews cannot be written from the client", async () => {
   const outsiderDb = dbFor("outsider-1");
   const sellerDb = dbFor("seller-1");

@@ -65,6 +65,18 @@ beforeEach(async () => {
       createdAt: 1,
     });
     await setDoc(doc(db, "foodMessages", "legacy-msg"), { orderId: "food-order-1", text: "old chat" });
+    await setDoc(doc(db, "sellerWallets", "seller-1"), {
+      sellerId: "seller-1",
+      balanceCents: 5000,
+      pendingCents: 0,
+      debtCents: 0,
+      totalSalesCents: 5000,
+    });
+    await setDoc(doc(db, "walletLedger", "entry-1"), {
+      sellerId: "seller-1",
+      type: "escrow_release",
+      balanceDeltaCents: 5000,
+    });
     await setDoc(doc(db, "foods", "food-1"), {
       sellerId: "seller-1",
       name: "Test meal",
@@ -242,6 +254,41 @@ test("the old whole-collection chat is closed", async () => {
   await assertFails(getDocs(collection(dbFor("buyer-1"), "foodMessages")));
   await assertFails(getDoc(doc(dbFor("buyer-1"), "foodMessages", "legacy-msg")));
   await assertFails(addDoc(collection(dbFor("buyer-1"), "foodMessages"), { text: "hi" }));
+});
+
+test("a seller can read their own wallet and statement but nobody else's", async () => {
+  const sellerDb = dbFor("seller-1");
+
+  await assertSucceeds(getDoc(doc(sellerDb, "sellerWallets", "seller-1")));
+  await assertSucceeds(
+    getDocs(query(collection(sellerDb, "walletLedger"), where("sellerId", "==", "seller-1")))
+  );
+
+  await assertFails(getDoc(doc(dbFor("buyer-1"), "sellerWallets", "seller-1")));
+  await assertFails(getDoc(doc(dbFor("buyer-1"), "walletLedger", "entry-1")));
+  await assertFails(getDocs(collection(sellerDb, "walletLedger"))); // unfiltered listing is denied
+});
+
+test("administrators can read every wallet and statement", async () => {
+  const adminDb = dbFor("admin-1");
+
+  await assertSucceeds(getDoc(doc(adminDb, "sellerWallets", "seller-1")));
+  await assertSucceeds(getDocs(collection(adminDb, "sellerWallets")));
+  await assertSucceeds(getDocs(collection(adminDb, "walletLedger")));
+});
+
+test("wallet and ledger money can never be written from the client", async () => {
+  const sellerDb = dbFor("seller-1");
+  const adminDb = dbFor("admin-1");
+
+  await assertFails(updateDoc(doc(sellerDb, "sellerWallets", "seller-1"), { balanceCents: 99999999 }));
+  await assertFails(updateDoc(doc(sellerDb, "sellerWallets", "seller-1"), { debtCents: 0 }));
+  await assertFails(setDoc(doc(sellerDb, "sellerWallets", "seller-2"), { sellerId: "seller-2", balanceCents: 1 }));
+  await assertFails(deleteDoc(doc(sellerDb, "walletLedger", "entry-1")));
+  await assertFails(addDoc(collection(sellerDb, "walletLedger"), { sellerId: "seller-1", balanceDeltaCents: 100000 }));
+  // Not even an administrator edits money directly; they go through the manageWallet function.
+  await assertFails(updateDoc(doc(adminDb, "sellerWallets", "seller-1"), { balanceCents: 1 }));
+  await assertFails(addDoc(collection(adminDb, "walletLedger"), { sellerId: "seller-1", balanceDeltaCents: 1 }));
 });
 
 test("food ratings and reviews cannot be written from the client", async () => {

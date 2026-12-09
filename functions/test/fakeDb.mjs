@@ -37,14 +37,27 @@ export function createFakeDb() {
     collection: (name) => ({ doc: (id) => ref(name, id ?? `auto-${++counter}`) }),
     runTransaction: async (fn) => {
       const writes = [];
+      const creates = [];
       const tx = {
         get: async (r) => r.get(),
         update: (r, data) => writes.push(() => apply(r.path, data, true)),
-        set: (r, data) => writes.push(() => apply(r.path, data, false)),
+        set: (r, data, options) => writes.push(() => apply(r.path, data, options?.merge === true)),
         delete: (r) => writes.push(() => store.delete(r.path)),
-        create: (r, data) => writes.push(() => apply(r.path, data, false)),
+        create: (r, data) => {
+          creates.push(r.path);
+          writes.push(() => apply(r.path, data, false));
+        },
       };
       const result = await fn(tx); // a throw here discards every write
+      // Like Firestore, creating a document that already exists fails the
+      // whole transaction, and nothing is written.
+      for (const path of creates) {
+        if (store.has(path)) {
+          const error = new Error(`Document already exists: ${path}`);
+          error.code = "already-exists";
+          throw error;
+        }
+      }
       writes.forEach((write) => write());
       return result;
     },

@@ -1,11 +1,19 @@
 import * as crypto from "crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, type DocumentData, type Firestore, type Transaction } from "firebase-admin/firestore";
+import { isAdminUser } from "./adminAuth";
+import {
+  COMMISSION_RATE,
+  planSale,
+  settlementAmounts,
+  walletFromData,
+  walletRef,
+  writeLedger,
+} from "./walletLedger";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 
 const MIN_NEGOTIATION_PERCENT = 0.5;
 const MEETUP_TTL_MS = 30 * 60 * 1000;
-const COMMISSION_RATE = 0.15;
 // Wrong QR/PIN submissions allowed before the buyer must generate a new code.
 const MAX_MEETUP_ATTEMPTS = 5;
 
@@ -78,11 +86,6 @@ function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
   return left.length === right.length && crypto.timingSafeEqual(left, right);
-}
-
-async function isAdminUser(db: Firestore, uid: string): Promise<boolean> {
-  const snap = await db.collection("users").doc(uid).get();
-  return snap.exists && snap.data()?.isAdmin === true;
 }
 
 function roundMoney(value: number): number {
@@ -392,9 +395,11 @@ export function createTransactionWorkflow(db: Firestore) {
         }
 
         const productRef = db.collection("products").doc(String(data.productId || ""));
-        const [secretSnap, productSnap] = await Promise.all([
+        const sellerWalletRef = walletRef(db, String(data.sellerId));
+        const [secretSnap, productSnap, walletSnap] = await Promise.all([
           firestoreTransaction.get(secretRef),
           firestoreTransaction.get(productRef),
+          firestoreTransaction.get(sellerWalletRef),
         ]);
         if (!secretSnap.exists) {
           throw new HttpsError("failed-precondition", "Meetup credentials are unavailable. Ask the seller to prepare the meetup again.");
@@ -433,7 +438,30 @@ export function createTransactionWorkflow(db: Firestore) {
           throw new HttpsError("failed-precondition", "This listing is no longer available.");
         }
 
+        // Record the money in the same transaction as the status change, so
+        // a deal can never be completed without its ledger entry (or the
+        // reverse). Online payments are held until an admin releases them; a
+        // cash sale adds Zama's commission to what the seller owes.
+        const amounts = settlementAmounts(data);
+        const before = walletFromData(walletSnap.data());
+        const entries = planSale(before, {
+          sellerId: String(data.sellerId),
+          transactionId,
+          paymentMethod: data.paymentMethod === "cash" ? "cash" : "eft",
+          grossCents: amounts.grossCents,
+          commissionCents: amounts.commissionCents,
+        });
+        writeLedger(db, firestoreTransaction, {
+          sellerId: String(data.sellerId),
+          sellerPhone: typeof data.sellerPhone === "string" ? data.sellerPhone : undefined,
+          before,
+          entries,
+        });
+
         firestoreTransaction.update(transactionRef, {
+          ledgerGrossCents: amounts.grossCents,
+          ledgerCommissionCents: amounts.commissionCents,
+          ledgerNetCents: amounts.netCents,
           status: "completed",
           meetupStatus: "done",
           // Cash was settled in person, so there is no escrow to release.

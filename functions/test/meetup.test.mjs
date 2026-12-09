@@ -37,6 +37,9 @@ beforeEach(async () => {
     paymentMethod: "eft",
     paymentStatus: "paid",
     escrowStatus: "held",
+    sellerPhone: "+264811111111",
+    acceptedAmount: 1000,
+    commissionAmount: 150,
   });
   credentials = await prepare();
 });

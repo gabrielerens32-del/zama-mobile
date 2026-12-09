@@ -14,6 +14,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { createFoodChat } from "./foodChat";
 import { createFoodWorkflow } from "./foodWorkflow";
 import { createTransactionWorkflow } from "./transactionWorkflow";
+import { createWalletAdmin } from "./walletLedger";
 
 initializeApp();
 const db = getFirestore();
@@ -30,6 +31,9 @@ export const submitFoodReview = foodWorkflow.submitFoodReview;
 
 const foodChat = createFoodChat(db);
 export const sendFoodMessage = foodChat.sendFoodMessage;
+
+const walletAdmin = createWalletAdmin(db);
+export const manageWallet = walletAdmin.manageWallet;
 
 const corsHandler = cors({ origin: true });
 

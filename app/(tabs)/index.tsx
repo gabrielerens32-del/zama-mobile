@@ -21,6 +21,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import InspectionBadge from "../../components/InspectionBadge";
 import { Brand } from "../../constants/brand";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
@@ -37,6 +38,7 @@ type Product = {
   sellerId?: string;
   sellerName?: string;
   createdAt?: any;
+  inspection?: { status?: string };
 };
 
 const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
@@ -223,6 +225,12 @@ export default function MarketplaceScreen() {
           >
             {item.title}
           </Text>
+
+          {item.inspection?.status === "INSPECTED" && (
+            <View style={{ marginTop: 4 }}>
+              <InspectionBadge small />
+            </View>
+          )}
 
           <View
             style={{

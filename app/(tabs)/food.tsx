@@ -254,8 +254,9 @@ export default function FoodScreen() {
                     styles.rating
                   }
                 >
-                  {item.rating} (
-                  {item.reviews})
+                  {item.reviews > 0
+                    ? `${item.rating} (${item.reviews})`
+                    : 'New'}
                 </Text>
               </View>
 

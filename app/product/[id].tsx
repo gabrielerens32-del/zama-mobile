@@ -19,6 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import InspectionSection from "../../components/InspectionSection";
 import { Brand } from "../../constants/brand";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
@@ -38,6 +39,7 @@ type Product = {
   sellerName?: string;
   status?: string;
   isSold?: boolean;
+  inspection?: { status?: string; inspectionId?: string };
 };
 
 const MIN_NEGOTIATION_PERCENT = 0.5;
@@ -426,6 +428,14 @@ export default function ProductDetailsScreen() {
           >
             N$ {Number(product.price).toFixed(2)}
           </Text>
+
+          <InspectionSection
+            productId={product.id}
+            category={product.category}
+            sellerId={product.sellerId}
+            isSold={product.isSold}
+            inspection={product.inspection}
+          />
 
           <Text
             style={{

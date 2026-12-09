@@ -77,6 +77,23 @@ beforeEach(async () => {
       type: "escrow_release",
       balanceDeltaCents: 5000,
     });
+    await setDoc(doc(db, "agents", "agent-1"), { name: "Agent One", status: "active", idVerified: true, towns: ["Windhoek"] });
+    await setDoc(doc(db, "inspections", "insp-open"), {
+      productId: "product-1",
+      requesterId: "buyer-1",
+      sellerId: "seller-1",
+      agentId: "agent-1",
+      status: "INSPECTION_IN_PROGRESS",
+    });
+    await setDoc(doc(db, "inspections", "insp-done"), {
+      productId: "product-1",
+      requesterId: "buyer-1",
+      sellerId: "seller-1",
+      agentId: "agent-1",
+      status: "INSPECTED",
+    });
+    await setDoc(doc(db, "inspectionPayments", "insp-open"), { reference: "FNB-1", amountCents: 5000 });
+    await setDoc(doc(db, "inspectionContacts", "insp-open"), { agentId: "agent-1", sellerPhone: "+264811000001" });
     await setDoc(doc(db, "foods", "food-1"), {
       sellerId: "seller-1",
       name: "Test meal",
@@ -291,6 +308,103 @@ test("wallet and ledger money can never be written from the client", async () =>
   await assertFails(addDoc(collection(adminDb, "walletLedger"), { sellerId: "seller-1", balanceDeltaCents: 1 }));
 });
 
+test("agent records are visible to the agent and administrators only", async () => {
+  await assertSucceeds(getDoc(doc(dbFor("agent-1"), "agents", "agent-1")));
+  await assertSucceeds(getDoc(doc(dbFor("admin-1"), "agents", "agent-1")));
+  await assertFails(getDoc(doc(dbFor("buyer-1"), "agents", "agent-1")));
+  await assertFails(getDocs(collection(dbFor("buyer-1"), "agents")));
+});
+
+test("nobody can create or change an agent or an inspection from the app", async () => {
+  const agentDb = dbFor("agent-1");
+  const adminDb = dbFor("admin-1");
+
+  await assertFails(setDoc(doc(dbFor("buyer-1"), "agents", "buyer-1"), { status: "active", idVerified: true, towns: ["Windhoek"] }));
+  await assertFails(updateDoc(doc(agentDb, "agents", "agent-1"), { idVerified: false, towns: ["Rundu"] }));
+  await assertFails(updateDoc(doc(adminDb, "agents", "agent-1"), { status: "suspended" }));
+  await assertFails(updateDoc(doc(agentDb, "inspections", "insp-open"), { status: "INSPECTED" }));
+  await assertFails(updateDoc(doc(dbFor("buyer-1"), "inspections", "insp-open"), { status: "INSPECTED", feeStatus: "paid" }));
+  await assertFails(deleteDoc(doc(adminDb, "inspections", "insp-open")));
+  await assertFails(addDoc(collection(dbFor("buyer-1"), "inspections"), { requesterId: "buyer-1", status: "INSPECTED" }));
+});
+
+test("an inspection is private to the people involved until it has passed", async () => {
+  const open = (uid) => getDoc(doc(dbFor(uid), "inspections", "insp-open"));
+
+  await assertSucceeds(open("buyer-1")); // the requester
+  await assertSucceeds(open("seller-1")); // the seller
+  await assertSucceeds(open("agent-1")); // the assigned agent
+  await assertSucceeds(open("admin-1"));
+  await assertFails(open("outsider-1"));
+
+  // A passed inspection backs the INSPECTED badge, so any signed-in user may read it.
+  await assertSucceeds(getDoc(doc(dbFor("outsider-1"), "inspections", "insp-done")));
+});
+
+test("agents, buyers and sellers can list only their own inspections", async () => {
+  const mine = (uid, field) => getDocs(query(collection(dbFor(uid), "inspections"), where(field, "==", uid)));
+
+  await assertSucceeds(mine("agent-1", "agentId"));
+  await assertSucceeds(mine("buyer-1", "requesterId"));
+  await assertSucceeds(mine("seller-1", "sellerId"));
+  await assertSucceeds(getDocs(collection(dbFor("admin-1"), "inspections")));
+  await assertFails(getDocs(collection(dbFor("buyer-1"), "inspections"))); // unfiltered
+  // Asking for another person's inspections is denied, even with a filter.
+  await assertFails(
+    getDocs(query(collection(dbFor("outsider-1"), "inspections"), where("requesterId", "==", "buyer-1")))
+  );
+  await assertFails(
+    getDocs(query(collection(dbFor("buyer-1"), "inspections"), where("agentId", "==", "agent-1")))
+  );
+});
+
+test("who paid for an inspection is visible to administrators only", async () => {
+  await assertSucceeds(getDoc(doc(dbFor("admin-1"), "inspectionPayments", "insp-open")));
+  await assertFails(getDoc(doc(dbFor("buyer-1"), "inspectionPayments", "insp-open")));
+  await assertFails(getDoc(doc(dbFor("agent-1"), "inspectionPayments", "insp-open")));
+  await assertFails(updateDoc(doc(dbFor("admin-1"), "inspectionPayments", "insp-open"), { amountCents: 1 }));
+});
+
+test("contact numbers are visible to the assigned agent and administrators only", async () => {
+  const contacts = (uid) => getDoc(doc(dbFor(uid), "inspectionContacts", "insp-open"));
+
+  await assertSucceeds(contacts("agent-1"));
+  await assertSucceeds(contacts("admin-1"));
+  await assertFails(contacts("seller-1"));
+  await assertFails(contacts("buyer-1"));
+  await assertFails(contacts("outsider-1"));
+  await assertFails(updateDoc(doc(dbFor("agent-1"), "inspectionContacts", "insp-open"), { sellerPhone: "x" }));
+});
+
+test("a seller cannot give their own listing an INSPECTED badge", async () => {
+  const sellerDb = dbFor("seller-1");
+  const fakeBadge = { status: "INSPECTED", agentId: "agent-1", inspectionId: "insp-done" };
+
+  await assertFails(updateDoc(doc(sellerDb, "products", "product-1"), { inspection: fakeBadge }));
+  await assertFails(updateDoc(doc(sellerDb, "products", "product-1"), { "inspection.status": "INSPECTED" }));
+  await assertFails(
+    setDoc(doc(sellerDb, "products", "product-new"), { sellerId: "seller-1", title: "Phone", inspection: fakeBadge })
+  );
+  // Ordinary edits are unaffected.
+  await assertSucceeds(updateDoc(doc(sellerDb, "products", "product-1"), { title: "Edited", price: 10 }));
+});
+
+test("a seller cannot remove or alter a real badge either", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "products", "product-badged"), {
+      sellerId: "seller-1",
+      title: "Inspected phone",
+      inspection: { status: "INSPECTED", agentId: "agent-1", inspectionId: "insp-done" },
+    });
+  });
+  const sellerDb = dbFor("seller-1");
+
+  await assertFails(updateDoc(doc(sellerDb, "products", "product-badged"), { inspection: { status: "INSPECTION_FAILED" } }));
+  await assertFails(updateDoc(doc(sellerDb, "products", "product-badged"), { "inspection.agentId": "someone-else" }));
+  // Editing the listing is allowed; the server withdraws the badge if the change is material.
+  await assertSucceeds(updateDoc(doc(sellerDb, "products", "product-badged"), { title: "Inspected phone, now with case" }));
+});
+
 test("food ratings and reviews cannot be written from the client", async () => {
   const outsiderDb = dbFor("outsider-1");
   const sellerDb = dbFor("seller-1");
@@ -316,9 +430,29 @@ test("food listings cannot start with pre-filled reviews", async () => {
     setDoc(doc(sellerDb, "foods", "food-new"), {
       sellerId: "seller-1",
       name: "New meal",
+      rating: 0,
+      reviews: 0,
+      reviewList: [],
+    })
+  );
+  // A new listing starts unrated, and cannot publish a phone number of its own.
+  await assertFails(
+    setDoc(doc(sellerDb, "foods", "food-five-star"), {
+      sellerId: "seller-1",
+      name: "Pre-rated",
       rating: 5,
       reviews: 0,
       reviewList: [],
+    })
+  );
+  await assertFails(
+    setDoc(doc(sellerDb, "foods", "food-with-phone"), {
+      sellerId: "seller-1",
+      name: "Phone",
+      rating: 0,
+      reviews: 0,
+      reviewList: [],
+      sellerPhone: "0812345678",
     })
   );
   await assertFails(

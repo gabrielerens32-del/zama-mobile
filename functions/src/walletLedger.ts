@@ -24,6 +24,7 @@ export type LedgerEntry = {
   type: string;
   sellerId: string;
   transactionId?: string;
+  inspectionId?: string;
   balanceDeltaCents: number;
   pendingDeltaCents: number;
   debtDeltaCents: number;
@@ -156,6 +157,32 @@ export function planRelease(
     createdBy: p.createdBy,
   });
   return withOffset(wallet, [release], `release_offset_${p.transactionId}`, p.sellerId, p.createdBy, p.transactionId);
+}
+
+// Money Zama owes an agent (an inspection fee or a share of a sale's
+// commission). It is available straight away: Zama already holds the buyer's
+// inspection fee, and the commission share is paid from Zama's own cut.
+export function planAgentCredit(p: {
+  id: string;
+  type: "inspection_fee" | "agent_commission_share";
+  agentId: string;
+  amountCents: number;
+  transactionId?: string;
+  inspectionId?: string;
+  createdBy: string;
+}): LedgerEntry[] {
+  if (!Number.isInteger(p.amountCents) || p.amountCents <= 0) return [];
+  return [
+    entry({
+      id: p.id,
+      type: p.type,
+      sellerId: p.agentId,
+      transactionId: p.transactionId,
+      inspectionId: p.inspectionId,
+      balanceDeltaCents: p.amountCents,
+      createdBy: p.createdBy,
+    }),
+  ];
 }
 
 export function planPayout(

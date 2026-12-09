@@ -164,9 +164,13 @@ export default function FoodDetailsScreen() {
         <Text
           style={styles.info}
         >
-          ⭐ {food.rating} (
-          {food.reviews}{' '}
-          reviews)
+          {food.reviews > 0
+            ? `⭐ ${food.rating} (${food.reviews} ${
+                food.reviews === 1
+                  ? 'review'
+                  : 'reviews'
+              })`
+            : '⭐ New · no reviews yet'}
         </Text>
 
         {!food.available && (

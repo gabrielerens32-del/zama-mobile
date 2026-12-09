@@ -1,4 +1,5 @@
 import {
+  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -15,6 +16,7 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 
 import { auth } from '../lib/firebase';
+import { uploadImageAsync } from '../lib/uploadImage';
 
 import { useFood } from '../context/FoodContext';
 
@@ -42,6 +44,9 @@ export default function UploadFoodScreen() {
   const [images, setImages] =
     useState<string[]>([]);
 
+  const [uploading, setUploading] =
+    useState(false);
+
   const [delivery, setDelivery] =
     useState<DeliveryOption>(
       'Pickup'
@@ -67,7 +72,9 @@ export default function UploadFoodScreen() {
 
             allowsMultipleSelection: true,
 
-            quality: 1,
+            selectionLimit: 5,
+
+            quality: 0.7,
           }
         );
 
@@ -88,10 +95,35 @@ export default function UploadFoodScreen() {
         !name ||
         !price ||
         !quantity ||
-        images.length === 0
+        images.length === 0 ||
+        uploading
       ) {
         return;
       }
+
+      if (!currentUser?.uid) {
+        Alert.alert(
+          'Please sign in',
+          'You need to be signed in to list food.'
+        );
+        return;
+      }
+
+      try {
+        setUploading(true);
+
+        // Photos from the picker are files on this phone. Upload them so
+        // everyone else can see them; only the stored URLs go in the listing.
+        const uploadedImages =
+          await Promise.all(
+            images.map(
+              (uri, index) =>
+                uploadImageAsync(
+                  uri,
+                  `food-images/${currentUser.uid}/${Date.now()}-${index}.jpg`
+                )
+            )
+          );
 
       await addFood({
         sellerId:
@@ -102,16 +134,13 @@ export default function UploadFoodScreen() {
           currentUser?.displayName ||
           'Seller',
 
-        sellerPhone:
-          '0812345678',
-
         name,
 
         price,
 
-        image: images[0],
+        image: uploadedImages[0],
 
-        images,
+        images: uploadedImages,
 
         category,
 
@@ -122,7 +151,7 @@ export default function UploadFoodScreen() {
         quantity:
           Number(quantity),
 
-        rating: 5,
+        rating: 0,
 
         reviews: 0,
 
@@ -133,6 +162,14 @@ export default function UploadFoodScreen() {
       });
 
       router.back();
+      } catch {
+        Alert.alert(
+          'Upload failed',
+          'Could not upload your food listing. Please check your connection and try again.'
+        );
+      } finally {
+        setUploading(false);
+      }
     };
 
   return (
@@ -291,13 +328,19 @@ export default function UploadFoodScreen() {
       </ScrollView>
 
       <TouchableOpacity
-        style={styles.uploadButton}
+        style={[
+          styles.uploadButton,
+          uploading && { opacity: 0.6 },
+        ]}
         onPress={handleUpload}
+        disabled={uploading}
       >
         <Text
           style={styles.uploadText}
         >
-          Upload Food
+          {uploading
+            ? 'Uploading...'
+            : 'Upload Food'}
         </Text>
       </TouchableOpacity>
     </ScrollView>

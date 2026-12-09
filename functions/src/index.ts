@@ -8,11 +8,13 @@ import * as functions from "firebase-functions";
 import { defineSecret } from "firebase-functions/params";
 import {
   onDocumentCreated,
+  onDocumentUpdated,
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { createFoodChat } from "./foodChat";
 import { createFoodWorkflow } from "./foodWorkflow";
+import { createInspections, inspectionStillValid } from "./inspections";
 import { createTransactionWorkflow } from "./transactionWorkflow";
 import { createWalletAdmin } from "./walletLedger";
 
@@ -34,6 +36,28 @@ export const sendFoodMessage = foodChat.sendFoodMessage;
 
 const walletAdmin = createWalletAdmin(db);
 export const manageWallet = walletAdmin.manageWallet;
+
+const inspections = createInspections(db);
+export const manageAgent = inspections.manageAgent;
+export const manageInspection = inspections.manageInspection;
+
+// An inspection only covers the product as it was inspected. If the seller
+// materially changes the listing afterwards, the INSPECTED badge is withdrawn.
+export const onProductChanged = onDocumentUpdated("products/{productId}", async (event) => {
+  const after = event.data?.after.data();
+  if (!after || inspectionStillValid(after)) return;
+
+  const inspectionId = String(after.inspection?.inspectionId || "");
+  const batch = db.batch();
+  batch.update(event.data!.after.ref, { "inspection.status": "INSPECTION_EXPIRED" });
+  if (inspectionId) {
+    batch.update(db.collection("inspections").doc(inspectionId), {
+      status: "INSPECTION_EXPIRED",
+      updatedAt: Date.now(),
+    });
+  }
+  await batch.commit();
+});
 
 const corsHandler = cors({ origin: true });
 

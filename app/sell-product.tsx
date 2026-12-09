@@ -24,6 +24,8 @@ import { useAuth } from "../context/AuthContext";
 import { db } from "../lib/firebase";
 import { uploadImageAsync } from "../lib/uploadImage";
 
+import { LOCATION_OPTIONS } from "../constants/locations";
+
 const CATEGORY_OPTIONS = [
   "Electronics",
   "Books",
@@ -36,16 +38,6 @@ const CATEGORY_OPTIONS = [
   "Other",
 ];
 
-const LOCATION_OPTIONS = [
-  "Windhoek",
-  "Swakopmund",
-  "Walvis Bay",
-  "Oshakati",
-  "Rundu",
-  "Katima Mulilo",
-  "Keetmanshoop",
-  "Otjiwarongo",
-];
 
 // Versioned so future wording changes don't retroactively alter what a
 // seller agreed to on a past listing — the version and the exact text shown

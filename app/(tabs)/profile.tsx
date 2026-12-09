@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { Brand } from "../../constants/brand";
 import { useAuth } from "../../context/AuthContext";
+import { useRoles } from "../../hooks/useRoles";
 import { db, functions } from "../../lib/firebase";
 import { uploadImageAsync } from "../../lib/uploadImage";
 
@@ -30,6 +31,7 @@ type UserProfile = {
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { isAdmin, isAgent } = useRoles();
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -293,6 +295,32 @@ export default function ProfileScreen() {
           </View>
           <Ionicons name="moon-outline" size={20} color={Brand.color.outline} />
         </View>
+      </View>
+
+      {/* Wallet, plus agent and admin tools for those who have them */}
+      <Text style={styles.sectionHeader}>Zama tools</Text>
+      <View style={styles.card}>
+        {[
+          { label: "My wallet", route: "/seller-wallet", show: true },
+          { label: "Agent dashboard", route: "/agent", show: isAgent },
+          { label: "Admin: EFT payments & refunds", route: "/admin/eft-review", show: isAdmin },
+          { label: "Admin: Wallets & payouts", route: "/admin/wallets", show: isAdmin },
+          { label: "Admin: Inspections", route: "/admin/inspections", show: isAdmin },
+          { label: "Admin: Zama Agents", route: "/admin/agents", show: isAdmin },
+        ]
+          .filter((item) => item.show)
+          .map((item, index) => (
+            <View key={item.route}>
+              {index > 0 && <View style={styles.divider} />}
+              <TouchableOpacity
+                style={styles.row}
+                onPress={() => router.push(item.route as any)}
+              >
+                <Text style={styles.rowLabel}>{item.label}</Text>
+                <Ionicons name="chevron-forward" size={18} color={Brand.color.outline} />
+              </TouchableOpacity>
+            </View>
+          ))}
       </View>
 
       {/* Support & legal */}

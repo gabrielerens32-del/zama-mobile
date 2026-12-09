@@ -64,7 +64,11 @@ export function parseFoodPrice(value: unknown): number {
   return Math.round(price * 100) / 100;
 }
 
-export function createFoodWorkflow(db: Firestore) {
+type UserLookup = (uid: string) => Promise<{ displayName?: string | null; phoneNumber?: string | null } | null>;
+
+const defaultLookup: UserLookup = (uid) => getAuth().getUser(uid).catch(() => null);
+
+export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defaultLookup) {
   const placeFoodOrder = onCall(async (request) => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Please sign in to place an order.");
@@ -78,8 +82,17 @@ export function createFoodWorkflow(db: Firestore) {
 
     const foodRef = db.collection("foods").doc(foodId);
     const orderRef = db.collection("foodOrders").doc();
-    const buyerRecord = await getAuth().getUser(buyerId).catch(() => null);
+    const buyerRecord = await lookupUser(buyerId);
     const buyerPhone = buyerRecord?.phoneNumber || "";
+
+    // Phone numbers come from the account, never from the listing, so a
+    // seller cannot publish someone else's number (or a fake one).
+    const listing = await foodRef.get();
+    if (!listing.exists) {
+      throw new HttpsError("not-found", "This food item no longer exists.");
+    }
+    const listedSellerId = String(listing.data()?.sellerId || "");
+    const sellerRecord = listedSellerId ? await lookupUser(listedSellerId) : null;
 
     const orderId = await db.runTransaction(async (tx) => {
       const foodSnap = await tx.get(foodRef);
@@ -88,6 +101,9 @@ export function createFoodWorkflow(db: Firestore) {
       }
       const food = foodSnap.data()!;
       const sellerId = String(food.sellerId || "");
+      if (sellerId !== listedSellerId) {
+        throw new HttpsError("aborted", "This listing changed. Please try again.");
+      }
       if (!sellerId) {
         throw new HttpsError("failed-precondition", "This food item has no seller.");
       }
@@ -101,7 +117,7 @@ export function createFoodWorkflow(db: Firestore) {
 
       const unitPrice = parseFoodPrice(food.price);
       const remaining = stock - quantity;
-      const sellerPhone = String(food.sellerPhone || "");
+      const sellerPhone = sellerRecord?.phoneNumber || "";
 
       tx.update(foodRef, { quantity: remaining, available: remaining > 0 });
       tx.create(orderRef, {
@@ -116,7 +132,7 @@ export function createFoodWorkflow(db: Firestore) {
         buyerName: buyerRecord?.displayName || "Buyer",
         buyerPhone,
         sellerId,
-        sellerName: String(food.sellerName || "Seller"),
+        sellerName: sellerRecord?.displayName || String(food.sellerName || "Seller"),
         sellerPhone,
         paymentMethod: "Cash",
         deliveryMethod: String(food.delivery || "Pickup"),

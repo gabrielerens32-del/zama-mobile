@@ -2,8 +2,10 @@ import * as crypto from "crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, type DocumentData, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { isAdminUser } from "./adminAuth";
+import { AGENT_COMMISSION_SHARE } from "./inspections";
 import {
   COMMISSION_RATE,
+  planAgentCredit,
   planSale,
   settlementAmounts,
   walletFromData,
@@ -401,6 +403,22 @@ export function createTransactionWorkflow(db: Firestore) {
           firestoreTransaction.get(productRef),
           firestoreTransaction.get(sellerWalletRef),
         ]);
+
+        // If this listing carries a valid inspection, its agent earns a share
+        // of Zama's commission. Firestore needs every read to happen before
+        // the first write, so the agent's wallet is read here. An agent never
+        // earns a share on a sale they are themselves part of.
+        const inspectionInfo = productSnap.data()?.inspection;
+        const shareAgentId =
+          inspectionInfo?.status === "INSPECTED" &&
+          typeof inspectionInfo.agentId === "string" &&
+          inspectionInfo.agentId !== data.sellerId &&
+          inspectionInfo.agentId !== data.buyerId
+            ? inspectionInfo.agentId
+            : null;
+        const agentWalletSnap = shareAgentId
+          ? await firestoreTransaction.get(walletRef(db, shareAgentId))
+          : null;
         if (!secretSnap.exists) {
           throw new HttpsError("failed-precondition", "Meetup credentials are unavailable. Ask the seller to prepare the meetup again.");
         }
@@ -458,7 +476,31 @@ export function createTransactionWorkflow(db: Firestore) {
           entries,
         });
 
+        const agentShareCents = shareAgentId
+          ? Math.floor(amounts.commissionCents * AGENT_COMMISSION_SHARE)
+          : 0;
+        if (shareAgentId && agentShareCents > 0) {
+          writeLedger(db, firestoreTransaction, {
+            sellerId: shareAgentId,
+            before: walletFromData(agentWalletSnap?.data()),
+            entries: planAgentCredit({
+              id: `agentshare_${transactionId}`,
+              type: "agent_commission_share",
+              agentId: shareAgentId,
+              amountCents: agentShareCents,
+              transactionId,
+              inspectionId: String(inspectionInfo.inspectionId || ""),
+              createdBy: "system",
+            }),
+          });
+          firestoreTransaction.update(
+            db.collection("inspections").doc(String(inspectionInfo.inspectionId)),
+            { commissionShareTransactionId: transactionId, commissionShareCents: agentShareCents }
+          );
+        }
+
         firestoreTransaction.update(transactionRef, {
+          ...(shareAgentId ? { agentId: shareAgentId, agentShareCents } : {}),
           ledgerGrossCents: amounts.grossCents,
           ledgerCommissionCents: amounts.commissionCents,
           ledgerNetCents: amounts.netCents,

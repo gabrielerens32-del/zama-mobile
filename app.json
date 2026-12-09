@@ -36,9 +36,17 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Zama uses your photos so you can add pictures to listings and your profile.",
+          "cameraPermission": "Zama uses the camera to scan meetup QR codes and, for Zama Agents, to photograph items during an inspection.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-camera",
         {
-          "cameraPermission": "Zama uses the camera to scan the buyer's meetup QR code and complete a transaction.",
+          "cameraPermission": "Zama uses the camera to scan meetup QR codes and, for Zama Agents, to photograph items during an inspection.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

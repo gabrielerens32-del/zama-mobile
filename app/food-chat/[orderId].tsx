@@ -23,6 +23,7 @@ import { useOrderMessages } from '../../hooks/useOrderMessages';
 import {
   useFoodOrders,
 } from '../../context/FoodOrderContext';
+import { Brand } from "../../constants/brand";
 
 export default function FoodChatScreen() {
   const { orderId } =
@@ -55,7 +56,7 @@ export default function FoodChatScreen() {
       <View style={styles.loading}>
         <ActivityIndicator
           size="large"
-          color="#ff6600"
+          color={Brand.color.primary}
         />
 
         <Text
@@ -223,7 +224,7 @@ const styles =
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: '#fff',
+      backgroundColor: Brand.color.surfaceContainerLowest,
     },
 
     loading: {
@@ -244,7 +245,7 @@ const styles =
       paddingTop: 55,
       borderBottomWidth: 1,
       borderBottomColor:
-        '#eee',
+        Brand.color.outlineVariant,
     },
 
     foodName: {
@@ -253,7 +254,7 @@ const styles =
     },
 
     status: {
-      color: '#ff6600',
+      color: Brand.color.primary,
       marginTop: 8,
       fontWeight: 'bold',
       fontSize: 16,
@@ -261,12 +262,12 @@ const styles =
 
     delivery: {
       marginTop: 6,
-      color: '#666',
+      color: Brand.color.onSurfaceVariant,
     },
 
     callButton: {
       backgroundColor:
-        '#4CAF50',
+        Brand.color.success,
       margin: 15,
       padding: 15,
       borderRadius: 12,
@@ -274,7 +275,7 @@ const styles =
     },
 
     callButtonText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
       fontSize: 16,
     },
@@ -288,19 +289,19 @@ const styles =
 
     buyerBubble: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       alignSelf: 'flex-end',
     },
 
     sellerBubble: {
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       alignSelf: 'flex-start',
     },
 
     messageText: {
       fontSize: 16,
-      color: '#000',
+      color: Brand.color.onSurface,
     },
 
     inputContainer: {
@@ -308,13 +309,13 @@ const styles =
       padding: 12,
       borderTopWidth: 1,
       borderTopColor:
-        '#eee',
+        Brand.color.outlineVariant,
     },
 
     input: {
       flex: 1,
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       borderRadius: 12,
       paddingHorizontal: 15,
       height: 50,
@@ -322,7 +323,7 @@ const styles =
 
     sendButton: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       marginLeft: 10,
       borderRadius: 12,
       paddingHorizontal: 20,
@@ -332,7 +333,7 @@ const styles =
     },
 
     sendText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
     },
   });

@@ -25,6 +25,7 @@ import { db } from "../lib/firebase";
 import { uploadImageAsync } from "../lib/uploadImage";
 
 import { LOCATION_OPTIONS } from "../constants/locations";
+import { Brand } from "../constants/brand";
 
 const CATEGORY_OPTIONS = [
   "Electronics",
@@ -371,14 +372,14 @@ export default function SellProduct() {
       contentContainerStyle={{
         padding: 20,
         paddingBottom: 70,
-        backgroundColor: "#fff",
+        backgroundColor: Brand.color.surfaceContainerLowest,
       }}
     >
       <Text style={{ fontSize: 28, fontWeight: "bold", marginBottom: 8 }}>
         Sell Product
       </Text>
 
-      <Text style={{ color: "#666", marginBottom: 25 }}>
+      <Text style={{ color: Brand.color.onSurfaceVariant, marginBottom: 25 }}>
         Add your product details for the Zama marketplace
       </Text>
 
@@ -389,7 +390,7 @@ export default function SellProduct() {
         placeholder="e.g. Nike Air Force 1"
         style={{
           borderWidth: 1,
-          borderColor: "#d1d5db",
+          borderColor: Brand.color.outlineVariant,
           padding: 12,
           borderRadius: 10,
           marginBottom: 16,
@@ -404,7 +405,7 @@ export default function SellProduct() {
         multiline
         style={{
           borderWidth: 1,
-          borderColor: "#d1d5db",
+          borderColor: Brand.color.outlineVariant,
           padding: 12,
           borderRadius: 10,
           marginBottom: 8,
@@ -413,7 +414,7 @@ export default function SellProduct() {
         }}
       />
 
-      <Text style={{ color: "#666", marginBottom: 16, fontSize: 12 }}>
+      <Text style={{ color: Brand.color.onSurfaceVariant, marginBottom: 16, fontSize: 12 }}>
         Do not add phone numbers, emails, WhatsApp, or outside contact details.
       </Text>
 
@@ -425,7 +426,7 @@ export default function SellProduct() {
         keyboardType="numeric"
         style={{
           borderWidth: 1,
-          borderColor: "#d1d5db",
+          borderColor: Brand.color.outlineVariant,
           padding: 12,
           borderRadius: 10,
           marginBottom: 16,
@@ -436,7 +437,7 @@ export default function SellProduct() {
       <View
         style={{
           borderWidth: 1,
-          borderColor: "#d1d5db",
+          borderColor: Brand.color.outlineVariant,
           borderRadius: 10,
           marginBottom: 16,
           overflow: "hidden",
@@ -457,7 +458,7 @@ export default function SellProduct() {
       <View
         style={{
           borderWidth: 1,
-          borderColor: "#d1d5db",
+          borderColor: Brand.color.outlineVariant,
           borderRadius: 10,
           marginBottom: 22,
           overflow: "hidden",
@@ -486,7 +487,7 @@ export default function SellProduct() {
           style={{
             flex: 1,
             borderWidth: 1,
-            borderColor: "#d1d5db",
+            borderColor: Brand.color.outlineVariant,
             padding: 12,
             borderRadius: 10,
             marginRight: 10,
@@ -495,7 +496,7 @@ export default function SellProduct() {
         <TouchableOpacity
           onPress={addSize}
           style={{
-            backgroundColor: "#111827",
+            backgroundColor: Brand.color.onSurface,
             paddingHorizontal: 18,
             justifyContent: "center",
             borderRadius: 10,
@@ -511,7 +512,7 @@ export default function SellProduct() {
             key={size}
             onPress={() => removeSize(size)}
             style={{
-              backgroundColor: "#e5e7eb",
+              backgroundColor: Brand.color.outlineVariant,
               paddingVertical: 8,
               paddingHorizontal: 12,
               borderRadius: 20,
@@ -536,7 +537,7 @@ export default function SellProduct() {
           style={{
             flex: 1,
             borderWidth: 1,
-            borderColor: "#d1d5db",
+            borderColor: Brand.color.outlineVariant,
             padding: 12,
             borderRadius: 10,
             marginRight: 10,
@@ -545,7 +546,7 @@ export default function SellProduct() {
         <TouchableOpacity
           onPress={addColor}
           style={{
-            backgroundColor: "#111827",
+            backgroundColor: Brand.color.onSurface,
             paddingHorizontal: 18,
             justifyContent: "center",
             borderRadius: 10,
@@ -561,7 +562,7 @@ export default function SellProduct() {
             key={color}
             onPress={() => removeColor(color)}
             style={{
-              backgroundColor: "#e5e7eb",
+              backgroundColor: Brand.color.outlineVariant,
               paddingVertical: 8,
               paddingHorizontal: 12,
               borderRadius: 20,
@@ -581,7 +582,7 @@ export default function SellProduct() {
       <TouchableOpacity
         onPress={pickImages}
         style={{
-          backgroundColor: "#e5e7eb",
+          backgroundColor: Brand.color.outlineVariant,
           padding: 15,
           borderRadius: 10,
           marginBottom: 8,
@@ -590,7 +591,7 @@ export default function SellProduct() {
         <Text style={{ fontWeight: "600" }}>Upload up to 5 images</Text>
       </TouchableOpacity>
 
-      <Text style={{ color: "#666", fontSize: 12, marginBottom: 14 }}>
+      <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 12, marginBottom: 14 }}>
         {images.length}/5 selected
       </Text>
 
@@ -624,7 +625,7 @@ export default function SellProduct() {
       <TouchableOpacity
         onPress={pickVideo}
         style={{
-          backgroundColor: "#e5e7eb",
+          backgroundColor: Brand.color.outlineVariant,
           padding: 15,
           borderRadius: 10,
           marginBottom: 12,
@@ -637,7 +638,7 @@ export default function SellProduct() {
 
       {video && (
         <View style={{ marginBottom: 26 }}>
-          <Text style={{ marginBottom: 8, color: "#16a34a" }}>
+          <Text style={{ marginBottom: 8, color: Brand.color.success }}>
             Video selected successfully
           </Text>
           <TouchableOpacity onPress={removeVideo}>
@@ -648,9 +649,9 @@ export default function SellProduct() {
 
       <View
         style={{
-          backgroundColor: "#fff7ed",
+          backgroundColor: Brand.color.warningContainer,
           borderWidth: 1,
-          borderColor: "#fdba74",
+          borderColor: Brand.color.warningContainer,
           borderRadius: 12,
           padding: 14,
           marginBottom: 24,
@@ -666,8 +667,8 @@ export default function SellProduct() {
               height: 24,
               borderRadius: 6,
               borderWidth: 2,
-              borderColor: "#c2410c",
-              backgroundColor: ownershipConfirmed ? "#c2410c" : "transparent",
+              borderColor: Brand.color.onWarningContainer,
+              backgroundColor: ownershipConfirmed ? Brand.color.onWarningContainer : "transparent",
               alignItems: "center",
               justifyContent: "center",
               marginRight: 12,
@@ -675,11 +676,11 @@ export default function SellProduct() {
             }}
           >
             {ownershipConfirmed && (
-              <Ionicons name="checkmark" size={16} color="#fff" />
+              <Ionicons name="checkmark" size={16} color={Brand.color.surfaceContainerLowest} />
             )}
           </View>
 
-          <Text style={{ flex: 1, color: "#7c2d12", lineHeight: 20, fontSize: 13 }}>
+          <Text style={{ flex: 1, color: Brand.color.onWarningContainer, lineHeight: 20, fontSize: 13 }}>
             {SELLER_DECLARATION_TEXT}
           </Text>
         </TouchableOpacity>
@@ -690,7 +691,7 @@ export default function SellProduct() {
               router.push("/legal/seller-declaration" as any)
             }
           >
-            <Text style={{ color: "#c2410c", fontWeight: "700", fontSize: 13 }}>
+            <Text style={{ color: Brand.color.onWarningContainer, fontWeight: "700", fontSize: 13 }}>
               Read the full Seller Declaration
             </Text>
           </TouchableOpacity>
@@ -700,7 +701,7 @@ export default function SellProduct() {
               router.push("/legal/prohibited-items" as any)
             }
           >
-            <Text style={{ color: "#c2410c", fontWeight: "700", fontSize: 13 }}>
+            <Text style={{ color: Brand.color.onWarningContainer, fontWeight: "700", fontSize: 13 }}>
               Prohibited Items Policy
             </Text>
           </TouchableOpacity>
@@ -711,7 +712,7 @@ export default function SellProduct() {
         onPress={handlePublish}
         disabled={loading}
         style={{
-          backgroundColor: loading ? "#6b7280" : "#111827",
+          backgroundColor: loading ? Brand.color.onSurfaceVariant : Brand.color.onSurface,
           padding: 16,
           borderRadius: 10,
           marginTop: 10,
@@ -719,7 +720,7 @@ export default function SellProduct() {
         }}
       >
         {loading ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color={Brand.color.surfaceContainerLowest} />
         ) : (
           <Text
             style={{

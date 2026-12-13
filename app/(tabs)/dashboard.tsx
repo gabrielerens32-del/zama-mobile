@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
+import { Brand } from "../../constants/brand";
 
 type ProductItem = {
   id: string;
@@ -136,13 +137,13 @@ export default function DashboardScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#f4f7fb",
+          backgroundColor: Brand.color.surfaceContainerLow,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator size="large" color="#2563eb" />
-        <Text style={{ marginTop: 12, color: "#475569" }}>Loading dashboard...</Text>
+        <ActivityIndicator size="large" color={Brand.color.primary} />
+        <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>Loading dashboard...</Text>
       </View>
     );
   }
@@ -153,22 +154,22 @@ export default function DashboardScreen() {
       contentContainerStyle={{
         padding: 16,
         paddingBottom: 40,
-        backgroundColor: "#f4f7fb",
+        backgroundColor: Brand.color.surfaceContainerLow,
       }}
       showsVerticalScrollIndicator={false}
     >
       <View
         style={{
-          backgroundColor: "#0f172a",
+          backgroundColor: Brand.color.onSurface,
           borderRadius: 24,
           padding: 20,
           marginBottom: 18,
         }}
       >
-        <Text style={{ color: "#fff", fontSize: 28, fontWeight: "900" }}>
+        <Text style={{ color: Brand.color.surfaceContainerLowest, fontSize: 28, fontWeight: "900" }}>
           Dashboard
         </Text>
-        <Text style={{ color: "#cbd5e1", marginTop: 8, lineHeight: 20 }}>
+        <Text style={{ color: Brand.color.outlineVariant, marginTop: 8, lineHeight: 20 }}>
           Control your business, offers, transactions, and profile.
         </Text>
       </View>
@@ -189,18 +190,18 @@ export default function DashboardScreen() {
 
       <View
         style={{
-          backgroundColor: "#fff",
+          backgroundColor: Brand.color.surfaceContainerLowest,
           borderRadius: 20,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#e2e8f0",
+          borderColor: Brand.color.outlineVariant,
           marginBottom: 18,
         }}
       >
-        <Text style={{ color: "#64748b", fontWeight: "700", marginBottom: 6 }}>
+        <Text style={{ color: Brand.color.onSurfaceVariant, fontWeight: "700", marginBottom: 6 }}>
           Completed Earnings
         </Text>
-        <Text style={{ color: "#16a34a", fontSize: 28, fontWeight: "900" }}>
+        <Text style={{ color: Brand.color.success, fontSize: 28, fontWeight: "900" }}>
           {formatMoney(stats.completed)}
         </Text>
       </View>
@@ -236,17 +237,17 @@ function DashCard({ label, value }: { label: string; value: string }) {
   return (
     <View
       style={{
-        backgroundColor: "#fff",
+        backgroundColor: Brand.color.surfaceContainerLowest,
         width: "48%",
         borderRadius: 20,
         padding: 16,
         marginBottom: 14,
         borderWidth: 1,
-        borderColor: "#e2e8f0",
+        borderColor: Brand.color.outlineVariant,
       }}
     >
-      <Text style={{ color: "#64748b", marginBottom: 6 }}>{label}</Text>
-      <Text style={{ color: "#0f172a", fontSize: 24, fontWeight: "900" }}>{value}</Text>
+      <Text style={{ color: Brand.color.onSurfaceVariant, marginBottom: 6 }}>{label}</Text>
+      <Text style={{ color: Brand.color.onSurface, fontSize: 24, fontWeight: "900" }}>{value}</Text>
     </View>
   );
 }
@@ -264,16 +265,16 @@ function ActionButton({
     <TouchableOpacity
       onPress={onPress}
       style={{
-        backgroundColor: "#fff",
+        backgroundColor: Brand.color.surfaceContainerLowest,
         borderRadius: 20,
         padding: 18,
         borderWidth: 1,
-        borderColor: "#e2e8f0",
+        borderColor: Brand.color.outlineVariant,
         marginBottom: 14,
       }}
     >
-      <Text style={{ color: "#0f172a", fontSize: 17, fontWeight: "900" }}>{title}</Text>
-      <Text style={{ color: "#64748b", marginTop: 6 }}>{subtitle}</Text>
+      <Text style={{ color: Brand.color.onSurface, fontSize: 17, fontWeight: "900" }}>{title}</Text>
+      <Text style={{ color: Brand.color.onSurfaceVariant, marginTop: 6 }}>{subtitle}</Text>
     </TouchableOpacity>
   );
 }

@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
     padding: 18,
     borderRadius: Brand.radius.xxl,
     marginBottom: 20,
-    shadowColor: "#000",
+    shadowColor: Brand.color.onSurface,
     shadowOpacity: 0.05,
     shadowRadius: 8,
   },

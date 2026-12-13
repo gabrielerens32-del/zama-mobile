@@ -1,7 +1,8 @@
 import { useRouter } from "expo-router";
 import { doc, getDoc } from "firebase/firestore";
 import { useEffect, useRef } from "react";
-import { Animated, Image, StyleSheet, Text, View } from "react-native";
+import { Animated, StyleSheet, Text, View } from "react-native";
+import ZamaLogo from "../components/ZamaLogo";
 import { Brand } from "../constants/brand";
 import { useAuth } from "../context/AuthContext";
 import { db } from "../lib/firebase";
@@ -53,10 +54,7 @@ export default function Splash() {
   return (
     <View style={styles.container}>
       <Animated.View style={{ opacity: fadeAnim, alignItems: "center" }}>
-        <Image
-          source={require("../assets/images/zama-logo.png")}
-          style={styles.logo}
-        />
+        <ZamaLogo width={240} variant="white" style={styles.logo} />
         <Text style={styles.slogan}>Buy. Sell. Discover.</Text>
         <Text style={styles.calm}>Namibia's marketplace for everyone</Text>
       </Animated.View>
@@ -67,26 +65,23 @@ export default function Splash() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Brand.color.background,
+    backgroundColor: Brand.color.primary,
     justifyContent: "center",
     alignItems: "center",
     padding: 30,
   },
   logo: {
-    width: 220,
-    height: 90,
-    resizeMode: "contain",
-    marginBottom: 18,
+    marginBottom: 22,
   },
   slogan: {
     fontSize: 18,
-    color: Brand.color.primary,
+    color: Brand.color.onPrimary,
     fontFamily: Brand.font.familyBold,
     marginBottom: 8,
   },
   calm: {
     fontSize: 14,
-    color: Brand.color.onSurfaceVariant,
+    color: Brand.color.outline,
     fontFamily: Brand.font.family,
     textAlign: "center",
   },

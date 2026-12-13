@@ -22,6 +22,7 @@ import {
   View,
 } from "react-native";
 import InspectionBadge from "../../components/InspectionBadge";
+import ZamaLogo from "../../components/ZamaLogo";
 import { Brand } from "../../constants/brand";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
@@ -185,7 +186,7 @@ export default function MarketplaceScreen() {
           borderRadius: Brand.radius.xxl,
           marginBottom: 14,
           overflow: "hidden",
-          shadowColor: "#000",
+          shadowColor: Brand.color.onSurface,
           shadowOpacity: 0.05,
           shadowRadius: 8,
           shadowOffset: { width: 0, height: 2 },
@@ -300,21 +301,7 @@ export default function MarketplaceScreen() {
           backgroundColor: Brand.color.surfaceContainerLowest,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Image
-            source={require("../../assets/images/zama-logo.png")}
-            style={{ width: 34, height: 34, resizeMode: "contain" }}
-          />
-          <Text
-            style={{
-              fontSize: 20,
-              fontWeight: "700",
-              color: Brand.color.primary,
-            }}
-          >
-            Home Feed
-          </Text>
-        </View>
+        <ZamaLogo width={104} />
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           {userLocation && (
@@ -386,7 +373,7 @@ export default function MarketplaceScreen() {
             borderRadius: Brand.radius.full,
             paddingHorizontal: 14,
             height: 52,
-            shadowColor: "#000",
+            shadowColor: Brand.color.onSurface,
             shadowOpacity: 0.04,
             shadowRadius: 6,
           }}

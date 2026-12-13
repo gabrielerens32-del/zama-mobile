@@ -18,6 +18,7 @@ import {
 import {
   FoodOrderStatus,
 } from '../types/FoodOrder';
+import { Brand } from "../constants/brand";
 
 export default function SellerFoodOrdersScreen() {
   const router = useRouter();
@@ -253,7 +254,7 @@ const styles =
     container: {
       flex: 1,
       backgroundColor:
-        '#fff',
+        Brand.color.surfaceContainerLowest,
       paddingTop: 55,
     },
 
@@ -272,12 +273,12 @@ const styles =
 
     emptyText: {
       fontSize: 18,
-      color: '#888',
+      color: Brand.color.outline,
     },
 
     card: {
       backgroundColor:
-        '#fff',
+        Brand.color.surfaceContainerLowest,
       marginHorizontal: 15,
       marginBottom: 18,
       borderRadius: 18,
@@ -301,7 +302,7 @@ const styles =
 
     customer: {
       marginTop: 8,
-      color: '#555',
+      color: Brand.color.onSurfaceVariant,
       fontSize: 16,
     },
 
@@ -309,25 +310,25 @@ const styles =
       marginTop: 8,
       fontSize: 20,
       fontWeight: 'bold',
-      color: '#ff6600',
+      color: Brand.color.primary,
     },
 
     delivery: {
       marginTop: 8,
       fontSize: 16,
-      color: '#444',
+      color: Brand.color.onSurfaceVariant,
     },
 
     status: {
       marginTop: 10,
       fontSize: 17,
       fontWeight: 'bold',
-      color: '#4CAF50',
+      color: Brand.color.success,
     },
 
     button: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       marginTop: 18,
       padding: 15,
       borderRadius: 12,
@@ -335,7 +336,7 @@ const styles =
     },
 
     buttonText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
       fontSize: 16,
     },
@@ -346,11 +347,11 @@ const styles =
       borderRadius: 12,
       alignItems: 'center',
       borderWidth: 1,
-      borderColor: '#ff6600',
+      borderColor: Brand.color.primary,
     },
 
     chatButtonText: {
-      color: '#ff6600',
+      color: Brand.color.primary,
       fontWeight: 'bold',
       fontSize: 15,
     },

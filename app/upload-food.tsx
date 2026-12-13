@@ -21,6 +21,7 @@ import { uploadImageAsync } from '../lib/uploadImage';
 import { useFood } from '../context/FoodContext';
 
 import { DeliveryOption } from '../types/FoodItem';
+import { Brand } from "../constants/brand";
 
 export default function UploadFoodScreen() {
   const { addFood } =
@@ -351,7 +352,7 @@ const styles =
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: '#fff',
+      backgroundColor: Brand.color.surfaceContainerLowest,
       padding: 20,
       paddingTop: 50,
     },
@@ -364,7 +365,7 @@ const styles =
 
     input: {
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       borderRadius: 12,
       paddingHorizontal: 15,
       height: 55,
@@ -380,7 +381,7 @@ const styles =
 
     categoryButton: {
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       paddingHorizontal: 18,
       paddingVertical: 12,
       borderRadius: 30,
@@ -389,21 +390,21 @@ const styles =
 
     selectedCategory: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
     },
 
     categoryText: {
-      color: '#333',
+      color: Brand.color.onSurface,
       fontWeight: '600',
     },
 
     selectedCategoryText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
     },
 
     deliveryButton: {
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       padding: 15,
       borderRadius: 12,
       marginBottom: 12,
@@ -411,22 +412,22 @@ const styles =
 
     selectedDelivery: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
     },
 
     deliveryText: {
       fontSize: 16,
-      color: '#444',
+      color: Brand.color.onSurfaceVariant,
     },
 
     selectedText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
     },
 
     imageButton: {
       backgroundColor:
-        '#222',
+        Brand.color.onSurface,
       padding: 15,
       borderRadius: 12,
       marginTop: 20,
@@ -434,7 +435,7 @@ const styles =
     },
 
     imageButtonText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
     },
 
@@ -447,7 +448,7 @@ const styles =
 
     uploadButton: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       padding: 18,
       borderRadius: 14,
       alignItems: 'center',
@@ -455,7 +456,7 @@ const styles =
     },
 
     uploadText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontSize: 18,
       fontWeight: 'bold',
     },

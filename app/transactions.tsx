@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { useAuth } from "../context/AuthContext";
 import { db } from "../lib/firebase";
+import { Brand } from "../constants/brand";
 
 type TransactionStatus =
   | "awaiting_seller_response"
@@ -284,17 +285,17 @@ export default function TransactionsScreen() {
       case "awaiting_buyer_response":
       case "awaiting_payment":
       case "payment_submitted":
-        return "#f59e0b";
+        return Brand.color.warning;
       case "paid_secure":
       case "meetup_ready":
-        return "#2563eb";
+        return Brand.color.primary;
       case "completed":
-        return "#16a34a";
+        return Brand.color.success;
       case "cancelled":
       case "rejected":
-        return "#dc2626";
+        return Brand.color.error;
       default:
-        return "#64748b";
+        return Brand.color.onSurfaceVariant;
     }
   };
 
@@ -378,19 +379,19 @@ export default function TransactionsScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#f8fafc",
+          backgroundColor: Brand.color.surfaceContainerLow,
           alignItems: "center",
           justifyContent: "center",
           padding: 24,
         }}
       >
-        <Text style={{ fontSize: 22, fontWeight: "800", color: "#0f172a" }}>
+        <Text style={{ fontSize: 22, fontWeight: "800", color: Brand.color.onSurface }}>
           Transactions
         </Text>
         <Text
           style={{
             marginTop: 12,
-            color: "#64748b",
+            color: Brand.color.onSurfaceVariant,
             textAlign: "center",
             lineHeight: 22,
           }}
@@ -406,13 +407,13 @@ export default function TransactionsScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#f8fafc",
+          backgroundColor: Brand.color.surfaceContainerLow,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator size="large" color="#2563eb" />
-        <Text style={{ marginTop: 12, color: "#64748b" }}>
+        <ActivityIndicator size="large" color={Brand.color.primary} />
+        <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>
           Loading transactions...
         </Text>
       </View>
@@ -421,20 +422,20 @@ export default function TransactionsScreen() {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: "#f8fafc" }}
+      style={{ flex: 1, backgroundColor: Brand.color.surfaceContainerLow }}
       contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
       }
     >
-      <Text style={{ fontSize: 28, fontWeight: "800", color: "#0f172a" }}>
+      <Text style={{ fontSize: 28, fontWeight: "800", color: Brand.color.onSurface }}>
         Transactions
       </Text>
 
       <Text
         style={{
           marginTop: 8,
-          color: "#64748b",
+          color: Brand.color.onSurfaceVariant,
           lineHeight: 21,
         }}
       >
@@ -445,7 +446,7 @@ export default function TransactionsScreen() {
         style={{
           flexDirection: "row",
           marginTop: 18,
-          backgroundColor: "#e2e8f0",
+          backgroundColor: Brand.color.outlineVariant,
           borderRadius: 16,
           padding: 4,
         }}
@@ -461,13 +462,13 @@ export default function TransactionsScreen() {
                 flex: 1,
                 paddingVertical: 12,
                 borderRadius: 12,
-                backgroundColor: active ? "#0f172a" : "transparent",
+                backgroundColor: active ? Brand.color.onSurface : "transparent",
                 alignItems: "center",
               }}
             >
               <Text
                 style={{
-                  color: active ? "#fff" : "#0f172a",
+                  color: active ? Brand.color.surfaceContainerLowest : Brand.color.onSurface,
                   fontWeight: "700",
                   textTransform: "capitalize",
                 }}
@@ -496,14 +497,14 @@ export default function TransactionsScreen() {
                 paddingHorizontal: 16,
                 paddingVertical: 10,
                 borderRadius: 20,
-                backgroundColor: active ? "#2563eb" : "#fff",
+                backgroundColor: active ? Brand.color.primary : Brand.color.surfaceContainerLowest,
                 borderWidth: 1,
-                borderColor: active ? "#2563eb" : "#e5e7eb",
+                borderColor: active ? Brand.color.primary : Brand.color.outlineVariant,
               }}
             >
               <Text
                 style={{
-                  color: active ? "#fff" : "#0f172a",
+                  color: active ? Brand.color.surfaceContainerLowest : Brand.color.onSurface,
                   fontWeight: "700",
                 }}
               >
@@ -517,25 +518,25 @@ export default function TransactionsScreen() {
       <View
         style={{
           marginTop: 18,
-          backgroundColor: "#fff",
+          backgroundColor: Brand.color.surfaceContainerLowest,
           borderRadius: 18,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#e5e7eb",
+          borderColor: Brand.color.outlineVariant,
           flexDirection: "row",
           justifyContent: "space-between",
         }}
       >
         <View>
-          <Text style={{ color: "#64748b", fontSize: 13 }}>Showing</Text>
-          <Text style={{ color: "#0f172a", fontSize: 20, fontWeight: "800" }}>
+          <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 13 }}>Showing</Text>
+          <Text style={{ color: Brand.color.onSurface, fontSize: 20, fontWeight: "800" }}>
             {filteredTransactions.length}
           </Text>
         </View>
 
         <View style={{ alignItems: "flex-end" }}>
-          <Text style={{ color: "#64748b", fontSize: 13 }}>Need action</Text>
-          <Text style={{ color: "#dc2626", fontSize: 20, fontWeight: "800" }}>
+          <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 13 }}>Need action</Text>
+          <Text style={{ color: Brand.color.error, fontSize: 20, fontWeight: "800" }}>
             {filteredTransactions.filter(isActionNeeded).length}
           </Text>
         </View>
@@ -545,21 +546,21 @@ export default function TransactionsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 24,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
             alignItems: "center",
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             No transactions found
           </Text>
           <Text
             style={{
               marginTop: 8,
-              color: "#64748b",
+              color: Brand.color.onSurfaceVariant,
               textAlign: "center",
               lineHeight: 22,
             }}
@@ -583,11 +584,11 @@ export default function TransactionsScreen() {
               }
               style={{
                 marginTop: 16,
-                backgroundColor: "#fff",
+                backgroundColor: Brand.color.surfaceContainerLowest,
                 borderRadius: 18,
                 padding: 16,
                 borderWidth: 1,
-                borderColor: "#e5e7eb",
+                borderColor: Brand.color.outlineVariant,
               }}
             >
               <View
@@ -602,7 +603,7 @@ export default function TransactionsScreen() {
                     style={{
                       fontSize: 18,
                       fontWeight: "800",
-                      color: "#0f172a",
+                      color: Brand.color.onSurface,
                     }}
                     numberOfLines={1}
                   >
@@ -612,7 +613,7 @@ export default function TransactionsScreen() {
                   <Text
                     style={{
                       marginTop: 6,
-                      color: "#64748b",
+                      color: Brand.color.onSurfaceVariant,
                       fontSize: 13,
                     }}
                   >
@@ -622,7 +623,7 @@ export default function TransactionsScreen() {
 
                 <View
                   style={{
-                    backgroundColor: needsAction ? "#fee2e2" : "#eff6ff",
+                    backgroundColor: needsAction ? Brand.color.errorContainer : Brand.color.surfaceContainer,
                     paddingHorizontal: 10,
                     paddingVertical: 6,
                     borderRadius: 999,
@@ -630,7 +631,7 @@ export default function TransactionsScreen() {
                 >
                   <Text
                     style={{
-                      color: needsAction ? "#dc2626" : "#2563eb",
+                      color: needsAction ? Brand.color.error : Brand.color.primary,
                       fontWeight: "700",
                       fontSize: 12,
                     }}
@@ -649,11 +650,11 @@ export default function TransactionsScreen() {
                 }}
               >
                 <View>
-                  <Text style={{ color: "#64748b", fontSize: 12 }}>Amount</Text>
+                  <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 12 }}>Amount</Text>
                   <Text
                     style={{
                       marginTop: 4,
-                      color: "#16a34a",
+                      color: Brand.color.success,
                       fontSize: 22,
                       fontWeight: "900",
                     }}
@@ -663,7 +664,7 @@ export default function TransactionsScreen() {
                 </View>
 
                 <View style={{ alignItems: "flex-end" }}>
-                  <Text style={{ color: "#64748b", fontSize: 12 }}>Status</Text>
+                  <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 12 }}>Status</Text>
                   <Text
                     style={{
                       marginTop: 4,
@@ -680,16 +681,16 @@ export default function TransactionsScreen() {
               <View
                 style={{
                   marginTop: 14,
-                  backgroundColor: "#f8fafc",
+                  backgroundColor: Brand.color.surfaceContainerLow,
                   borderRadius: 14,
                   padding: 12,
                 }}
               >
-                <Text style={{ color: "#64748b", fontSize: 12 }}>Next step</Text>
+                <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 12 }}>Next step</Text>
                 <Text
                   style={{
                     marginTop: 4,
-                    color: "#0f172a",
+                    color: Brand.color.onSurface,
                     fontWeight: "700",
                     fontSize: 14,
                   }}
@@ -706,11 +707,11 @@ export default function TransactionsScreen() {
                 }}
               >
                 <View>
-                  <Text style={{ color: "#64748b", fontSize: 12 }}>Payment</Text>
+                  <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 12 }}>Payment</Text>
                   <Text
                     style={{
                       marginTop: 4,
-                      color: "#0f172a",
+                      color: Brand.color.onSurface,
                       fontWeight: "700",
                     }}
                   >
@@ -719,11 +720,11 @@ export default function TransactionsScreen() {
                 </View>
 
                 <View>
-                  <Text style={{ color: "#64748b", fontSize: 12 }}>Escrow</Text>
+                  <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 12 }}>Escrow</Text>
                   <Text
                     style={{
                       marginTop: 4,
-                      color: "#0f172a",
+                      color: Brand.color.onSurface,
                       fontWeight: "700",
                       textAlign: "center",
                     }}
@@ -733,11 +734,11 @@ export default function TransactionsScreen() {
                 </View>
 
                 <View>
-                  <Text style={{ color: "#64748b", fontSize: 12 }}>Meetup</Text>
+                  <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 12 }}>Meetup</Text>
                   <Text
                     style={{
                       marginTop: 4,
-                      color: "#0f172a",
+                      color: Brand.color.onSurface,
                       fontWeight: "700",
                       textAlign: "right",
                     }}
@@ -758,12 +759,12 @@ export default function TransactionsScreen() {
                   marginTop: 16,
                   height: 48,
                   borderRadius: 14,
-                  backgroundColor: "#0f172a",
+                  backgroundColor: Brand.color.onSurface,
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                <Text style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>
+                <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "800", fontSize: 15 }}>
                   Open Transaction
                 </Text>
               </TouchableOpacity>

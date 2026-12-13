@@ -13,6 +13,7 @@ import { auth } from '../lib/firebase';
 import {
   useFoodOrders,
 } from '../context/FoodOrderContext';
+import { Brand } from "../constants/brand";
 
 export default function FoodOrdersScreen() {
   const { orders } =
@@ -33,25 +34,25 @@ export default function FoodOrdersScreen() {
   ) => {
     switch (status) {
       case 'Pending':
-        return '#ff9800';
+        return Brand.color.warning;
 
       case 'Accepted':
-        return '#2196F3';
+        return Brand.color.primary;
 
       case 'Preparing':
-        return '#9C27B0';
+        return Brand.color.primary;
 
       case 'Ready':
-        return '#4CAF50';
+        return Brand.color.success;
 
       case 'Delivered':
-        return '#009688';
+        return Brand.color.primary;
 
       case 'Cancelled':
-        return '#F44336';
+        return Brand.color.error;
 
       default:
-        return '#999';
+        return Brand.color.outline;
     }
   };
 
@@ -154,7 +155,7 @@ const styles =
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: '#fff',
+      backgroundColor: Brand.color.surfaceContainerLowest,
       padding: 20,
       paddingTop: 50,
     },
@@ -167,7 +168,7 @@ const styles =
 
     card: {
       backgroundColor:
-        '#f5f5f5',
+        Brand.color.surfaceContainerLow,
       padding: 16,
       borderRadius: 16,
       marginBottom: 15,
@@ -187,13 +188,13 @@ const styles =
     },
 
     statusText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
     },
 
     chatButton: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       marginTop: 15,
       padding: 14,
       borderRadius: 12,
@@ -201,7 +202,7 @@ const styles =
     },
 
     chatText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
     },
   });

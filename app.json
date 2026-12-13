@@ -6,32 +6,34 @@
     "orientation": "portrait",
     "icon": "./assets/images/zama-app-icon.png",
     "scheme": "zamamobile",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/zama-adaptive-icon.png",
-        "backgroundColor": "#fff8f6"
+        "monochromeImage": "./assets/images/zama-monochrome-icon.png",
+        "backgroundColor": "#0a0a0a"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/zama-app-icon.png"
+      "favicon": "./assets/images/zama-favicon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/zama-logo.png",
-          "imageWidth": 200,
+          "image": "./assets/images/zama-splash.png",
+          "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#fff8f6",
+          "backgroundColor": "#0a0a0a",
           "dark": {
-            "backgroundColor": "#251913"
+            "image": "./assets/images/zama-splash.png",
+            "backgroundColor": "#0a0a0a"
           }
         }
       ],
@@ -41,6 +43,13 @@
           "photosPermission": "Zama uses your photos so you can add pictures to listings and your profile.",
           "cameraPermission": "Zama uses the camera to scan meetup QR codes and, for Zama Agents, to photograph items during an inspection.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/zama-notification-icon.png",
+          "color": "#0a0a0a"
         }
       ],
       [

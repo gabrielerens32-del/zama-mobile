@@ -80,7 +80,7 @@ function AgentCard({ agent }: { agent: Agent }) {
     <View style={card}>
       <Text style={{ fontWeight: "800", fontSize: 16, color: Brand.color.onSurface }}>{agent.name}</Text>
       <Text style={{ marginTop: 2, color: Brand.color.onSurfaceVariant }}>{agent.phone || "No phone"}</Text>
-      <Text style={{ marginTop: 6, fontWeight: "700", color: agent.status === "active" ? "#2e7d32" : Brand.color.error }}>
+      <Text style={{ marginTop: 6, fontWeight: "700", color: agent.status === "active" ? Brand.color.success : Brand.color.error }}>
         {agent.status.toUpperCase()} · ID {agent.idVerified ? "verified" : "NOT verified"}
       </Text>
 

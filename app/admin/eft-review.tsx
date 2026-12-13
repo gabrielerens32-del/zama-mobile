@@ -477,7 +477,7 @@ export default function AdminEftReviewScreen() {
                   borderRadius: Brand.radius.xxl,
                   padding: 16,
                   marginBottom: 14,
-                  shadowColor: "#000",
+                  shadowColor: Brand.color.onSurface,
                   shadowOpacity: 0.05,
                   shadowRadius: 8,
                 }}

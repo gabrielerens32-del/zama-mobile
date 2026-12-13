@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { runTransactionAction } from "../../lib/transactionActions";
+import { Brand } from "../../constants/brand";
 
 export default function ScannerScreen() {
   const router = useRouter();
@@ -95,14 +96,14 @@ export default function ScannerScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#0f172a",
+          backgroundColor: Brand.color.onSurface,
           alignItems: "center",
           justifyContent: "center",
           padding: 24,
         }}
       >
-        <ActivityIndicator size="large" color="#fff" />
-        <Text style={{ color: "#fff", marginTop: 12 }}>
+        <ActivityIndicator size="large" color={Brand.color.surfaceContainerLowest} />
+        <Text style={{ color: Brand.color.surfaceContainerLowest, marginTop: 12 }}>
           Checking camera permission...
         </Text>
       </View>
@@ -114,14 +115,14 @@ export default function ScannerScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#0f172a",
+          backgroundColor: Brand.color.onSurface,
           padding: 24,
           justifyContent: "center",
         }}
       >
         <Text
           style={{
-            color: "#fff",
+            color: Brand.color.surfaceContainerLowest,
             fontSize: 28,
             fontWeight: "800",
             textAlign: "center",
@@ -132,7 +133,7 @@ export default function ScannerScreen() {
 
         <Text
           style={{
-            color: "#cbd5e1",
+            color: Brand.color.outlineVariant,
             marginTop: 12,
             textAlign: "center",
             lineHeight: 22,
@@ -147,12 +148,12 @@ export default function ScannerScreen() {
             marginTop: 24,
             height: 54,
             borderRadius: 16,
-            backgroundColor: "#2563eb",
+            backgroundColor: Brand.color.primary,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "800", fontSize: 16 }}>
             Grant Camera Permission
           </Text>
         </TouchableOpacity>
@@ -163,12 +164,12 @@ export default function ScannerScreen() {
             marginTop: 12,
             height: 50,
             borderRadius: 16,
-            backgroundColor: "#1e293b",
+            backgroundColor: Brand.color.onSurface,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
             Go Back
           </Text>
         </TouchableOpacity>
@@ -177,7 +178,7 @@ export default function ScannerScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#0f172a" }}>
+    <View style={{ flex: 1, backgroundColor: Brand.color.onSurface }}>
       <View
         style={{
           paddingTop: 60,
@@ -187,7 +188,7 @@ export default function ScannerScreen() {
       >
         <Text
           style={{
-            color: "#fff",
+            color: Brand.color.surfaceContainerLowest,
             fontSize: 28,
             fontWeight: "800",
           }}
@@ -197,7 +198,7 @@ export default function ScannerScreen() {
 
         <Text
           style={{
-            color: "#cbd5e1",
+            color: Brand.color.outlineVariant,
             marginTop: 8,
             lineHeight: 20,
           }}
@@ -212,9 +213,9 @@ export default function ScannerScreen() {
           borderRadius: 24,
           overflow: "hidden",
           borderWidth: 2,
-          borderColor: "#334155",
+          borderColor: Brand.color.onSurfaceVariant,
           height: 340,
-          backgroundColor: "#000",
+          backgroundColor: Brand.color.onSurface,
         }}
       >
         <CameraView
@@ -231,20 +232,20 @@ export default function ScannerScreen() {
         style={{
           marginTop: 18,
           marginHorizontal: 20,
-          backgroundColor: "#111827",
+          backgroundColor: Brand.color.onSurface,
           borderRadius: 20,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#1f2937",
+          borderColor: Brand.color.onSurface,
         }}
       >
-        <Text style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}>
+        <Text style={{ color: Brand.color.surfaceContainerLowest, fontSize: 18, fontWeight: "700" }}>
           Manual fallback
         </Text>
 
         <Text
           style={{
-            color: "#94a3b8",
+            color: Brand.color.outline,
             marginTop: 8,
             lineHeight: 20,
           }}
@@ -256,14 +257,14 @@ export default function ScannerScreen() {
           value={manualValue}
           onChangeText={setManualValue}
           placeholder="Buyer PIN or QR value"
-          placeholderTextColor="#64748b"
+          placeholderTextColor={Brand.color.onSurfaceVariant}
           style={{
             marginTop: 14,
             height: 52,
             borderRadius: 14,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             paddingHorizontal: 14,
-            color: "#0f172a",
+            color: Brand.color.onSurface,
           }}
         />
 
@@ -274,13 +275,13 @@ export default function ScannerScreen() {
             marginTop: 14,
             height: 52,
             borderRadius: 14,
-            backgroundColor: "#16a34a",
+            backgroundColor: Brand.color.success,
             alignItems: "center",
             justifyContent: "center",
             opacity: submitting ? 0.7 : 1,
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "800", fontSize: 16 }}>
             {submitting ? "Completing..." : "Complete Meetup"}
           </Text>
         </TouchableOpacity>
@@ -291,12 +292,12 @@ export default function ScannerScreen() {
             marginTop: 12,
             height: 48,
             borderRadius: 14,
-            backgroundColor: "#2563eb",
+            backgroundColor: Brand.color.primary,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
             Scan Again
           </Text>
         </TouchableOpacity>
@@ -307,12 +308,12 @@ export default function ScannerScreen() {
             marginTop: 12,
             height: 48,
             borderRadius: 14,
-            backgroundColor: "#1f2937",
+            backgroundColor: Brand.color.onSurface,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
             Back to Transaction
           </Text>
         </TouchableOpacity>

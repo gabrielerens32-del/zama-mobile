@@ -19,6 +19,7 @@ import { useFood } from '../../context/FoodContext';
 import {
   useFoodOrders,
 } from '../../context/FoodOrderContext';
+import { Brand } from "../../constants/brand";
 
 export default function FoodDetailsScreen() {
   const { id } =
@@ -214,7 +215,7 @@ const styles =
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: '#fff',
+      backgroundColor: Brand.color.surfaceContainerLowest,
     },
 
     center: {
@@ -241,14 +242,14 @@ const styles =
 
     category: {
       marginTop: 8,
-      color: '#777',
+      color: Brand.color.onSurfaceVariant,
       fontSize: 16,
     },
 
     price: {
       fontSize: 28,
       fontWeight: 'bold',
-      color: '#ff6600',
+      color: Brand.color.primary,
       marginTop: 18,
     },
 
@@ -266,7 +267,7 @@ const styles =
 
     orderButton: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       padding: 18,
       borderRadius: 14,
       alignItems:
@@ -279,7 +280,7 @@ const styles =
     },
 
     orderButtonText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
       fontSize: 18,
     },

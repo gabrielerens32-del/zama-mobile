@@ -1,59 +1,80 @@
 /**
- * ZAMA brand theme.
- * Colors pulled directly from the approved Tailwind design tokens.
- * Use these everywhere instead of hardcoded hex values so the whole
- * app re-themes from one place.
+ * ZAMA brand theme: black and white, taken from the Zama logo (a leaping black
+ * panther, bold angular lettering and speed lines).
+ *
+ * Use these tokens everywhere instead of hard-coded hex values, so the whole
+ * app re-themes from this one file.
+ *
+ * ACCENT COLOUR: not decided yet. The identity is strictly black and white for
+ * now. When an accent is chosen, set `accent` below and use Brand.color.accent
+ * for highlights (prices, badges, selected states). Nothing needs to change
+ * anywhere else. Until then it deliberately equals `primary`.
  */
 
 export const Brand = {
   color: {
+    // ---- the identity: black on white ----
+    primary: "#0a0a0a",
     onPrimary: "#ffffff",
-    primaryContainer: "#f97316", // bright orange accent
-    surfaceVariant: "#f6ded3",
-    onPrimaryFixed: "#341100",
-    error: "#ba1a1a",
-    surfaceContainerHighest: "#f6ded3",
-    surfaceContainer: "#ffeae0",
-    tertiaryFixedDim: "#93ccff",
-    onSecondaryContainer: "#785c38",
-    onSecondaryFixed: "#2a1800",
-    tertiaryFixed: "#cde5ff",
-    tertiary: "#006398",
-    inverseOnSurface: "#ffede6",
-    surfaceContainerHigh: "#fce3d9",
-    surfaceContainerLow: "#fff1eb",
-    surfaceBright: "#fff8f6",
-    onTertiaryFixedVariant: "#004b74",
-    background: "#fff8f6",
-    secondaryContainer: "#fdd6a9",
-    onTertiary: "#ffffff",
-    tertiaryContainer: "#00a2f4",
-    secondary: "#755935",
-    secondaryFixed: "#ffddb7",
-    onErrorContainer: "#93000a",
-    primaryFixedDim: "#ffb690",
-    inverseSurface: "#3c2d26",
-    onTertiaryFixed: "#001d32",
-    onPrimaryContainer: "#582200",
-    outline: "#8c7164",
-    surfaceDim: "#edd5cb",
-    surfaceTint: "#9d4300",
-    onPrimaryFixedVariant: "#783200",
-    surface: "#fff8f6",
-    onSecondaryFixedVariant: "#5b4220",
-    inversePrimary: "#ffb690",
-    onBackground: "#251913",
-    onTertiaryContainer: "#003554",
-    outlineVariant: "#e0c0b1",
-    primaryFixed: "#ffdbca",
-    secondaryFixedDim: "#e6c095",
-    onSecondary: "#ffffff",
-    primary: "#9d4300", // brand orange, matches logo mark
+    primaryContainer: "#262626",
+    onPrimaryContainer: "#ffffff",
+
+    // Placeholder for the accent colour that is still to be chosen.
+    accent: "#0a0a0a",
+    onAccent: "#ffffff",
+
+    background: "#ffffff",
+    onBackground: "#0a0a0a",
+    surface: "#ffffff",
+    surfaceBright: "#ffffff",
+    surfaceDim: "#dadada",
     surfaceContainerLowest: "#ffffff",
+    surfaceContainerLow: "#f7f7f7",
+    surfaceContainer: "#f1f1f1",
+    surfaceContainerHigh: "#ebebeb",
+    surfaceContainerHighest: "#e4e4e4",
+    surfaceVariant: "#e4e4e4",
+    surfaceTint: "#0a0a0a",
+    onSurface: "#0a0a0a",
+    onSurfaceVariant: "#4a4a4a",
+    outline: "#8a8a8a",
+    outlineVariant: "#d6d6d6",
+    inverseSurface: "#121212",
+    inverseOnSurface: "#f5f5f5",
+    inversePrimary: "#ffffff",
+
+    secondary: "#4a4a4a",
+    onSecondary: "#ffffff",
+    secondaryContainer: "#e4e4e4",
+    onSecondaryContainer: "#1a1a1a",
+    tertiary: "#2b2b2b",
+    onTertiary: "#ffffff",
+    tertiaryContainer: "#d0d0d0",
+    onTertiaryContainer: "#121212",
+
+    primaryFixed: "#e8e8e8",
+    primaryFixedDim: "#bdbdbd",
+    onPrimaryFixed: "#0a0a0a",
+    onPrimaryFixedVariant: "#333333",
+    secondaryFixed: "#e4e4e4",
+    secondaryFixedDim: "#c4c4c4",
+    onSecondaryFixed: "#121212",
+    onSecondaryFixedVariant: "#3a3a3a",
+    tertiaryFixed: "#dcdcdc",
+    tertiaryFixedDim: "#b8b8b8",
+    onTertiaryFixed: "#0a0a0a",
+    onTertiaryFixedVariant: "#2e2e2e",
+
+    // ---- status colours: these carry meaning, so they stay colour ----
+    error: "#ba1a1a",
     onError: "#ffffff",
     errorContainer: "#ffdad6",
-    onSurface: "#251913",
-    onSurfaceVariant: "#584237",
+    onErrorContainer: "#93000a",
+    success: "#2e7d32",
+    successContainer: "#e8f5e9",
+    warning: "#b26a00",
+    warningContainer: "#fff4d6",
+    onWarningContainer: "#7a4b00",
   },
 
   radius: {

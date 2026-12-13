@@ -9,6 +9,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 
+import PushRegistrar from "../components/PushRegistrar";
 import { Brand } from "../constants/brand";
 import { AuthProvider } from "../context/AuthContext";
 import { FavoriteFoodProvider } from "../context/FavoriteFoodContext";
@@ -54,6 +55,7 @@ export default function RootLayout() {
           <FavoriteFoodProvider>
             <FoodOrderProvider>
               <SellerWalletProvider>
+                  <PushRegistrar />
                   <Stack
                     screenOptions={{
                       headerShown: false,

@@ -1,5 +1,6 @@
 import { View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
+import { Brand } from "../constants/brand";
 
 type Props = {
   value: string;
@@ -14,13 +15,13 @@ export default function MeetupQrCode({ value, size = 220 }: Props) {
       style={{
         alignSelf: "center",
         padding: 14,
-        backgroundColor: "#ffffff",
+        backgroundColor: Brand.color.surfaceContainerLowest,
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: "#e5e7eb",
+        borderColor: Brand.color.outlineVariant,
       }}
     >
-      <QRCode value={value} size={size} color="#000000" backgroundColor="#ffffff" ecl="M" />
+      <QRCode value={value} size={size} color={Brand.color.onSurface} backgroundColor={Brand.color.surfaceContainerLowest} ecl="M" />
     </View>
   );
 }

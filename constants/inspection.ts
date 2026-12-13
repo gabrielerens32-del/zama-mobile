@@ -1,3 +1,5 @@
+import { Brand } from "./brand";
+
 // Inspection rules shown in the app. The server enforces the same rules
 // (functions/src/inspections.ts); these only decide what the screens display.
 
@@ -41,12 +43,45 @@ export const STATUS_LABEL: Record<string, string> = {
   AGENT_ASSIGNED: "Agent assigned",
   INSPECTION_IN_PROGRESS: "Inspection in progress",
   INSPECTED: "Inspected",
-  INSPECTION_FAILED: "Failed inspection",
   INSPECTION_EXPIRED: "Inspection expired",
   INSPECTION_CANCELLED: "Cancelled",
 };
 
-export type CheckValue = "pass" | "fail" | "na";
+// An inspection records what the agent found. There is no pass or fail: the
+// buyer reads the findings and decides for themselves.
+export type CheckValue = "as_described" | "minor_issue" | "major_issue" | "na";
+
+export const FINDING_LABEL: Record<CheckValue, string> = {
+  as_described: "As described",
+  minor_issue: "Minor issue",
+  major_issue: "Major issue",
+  na: "N/A",
+};
+
+export const FINDING_MARK: Record<CheckValue, string> = {
+  as_described: "✓",
+  minor_issue: "!",
+  major_issue: "✗",
+  na: "–",
+};
+
+export const FINDING_COLOR: Record<CheckValue, string> = {
+  as_described: Brand.color.success,
+  minor_issue: Brand.color.warning,
+  major_issue: Brand.color.error,
+  na: Brand.color.outline,
+};
+
+export const INSPECTION_DISCLAIMER =
+  "An inspection describes the item's condition when the agent saw it. It is not a guarantee of quality. Read the report and decide for yourself whether you are happy to buy.";
+
+// "2 minor issues, 1 major issue", or "No issues noted".
+export function issueSummary(minor = 0, major = 0): string {
+  const parts: string[] = [];
+  if (major > 0) parts.push(`${major} major issue${major === 1 ? "" : "s"}`);
+  if (minor > 0) parts.push(`${minor} minor issue${minor === 1 ? "" : "s"}`);
+  return parts.length ? parts.join(", ") : "No issues noted";
+}
 
 // The reference a buyer quotes when paying the inspection fee by EFT.
 export function inspectionPaymentReference(inspectionId: string): string {

@@ -142,7 +142,7 @@ beforeEach(() => {
   db = createFakeDb();
   const workflow = createTransactionWorkflow(db);
   manage = workflow.manageTransaction;
-  admin = require("../lib/walletLedger.js").createWalletAdmin(db).manageWallet;
+  admin = require("../lib/walletAdmin.js").createWalletAdmin(db).manageWallet;
   db.seed("users/admin-1", { isAdmin: true });
   db.seed("users/seller-1", {});
 });
@@ -277,4 +277,53 @@ test("releasing one sale twice cannot take money from another pending sale", asy
   assert.equal(wallet().pendingCents, 85000);
   assert.equal(wallet().balanceCents, 85000);
   assert.equal(db.read("transactions/tx-2").escrowStatus, "ready_to_release");
+});
+
+// ---------------- buyer authorisation ----------------
+
+test("completing a deal with the buyer's code records the buyer's authorisation to release", async () => {
+  seedDeal("tx-1");
+  await finish("tx-1");
+  const transaction = db.read("transactions/tx-1");
+  assert.equal(transaction.releaseAuthorisation, "buyer_code");
+  assert.ok(transaction.releaseAuthorisedAt);
+});
+
+test("an administrator cannot release a seller's money without the buyer's authorisation", async () => {
+  seedDeal("tx-1");
+  await finish("tx-1");
+  // The same deal, but with no record that the buyer authorised it.
+  const { releaseAuthorisation, releaseAuthorisedAt, ...unauthorised } = db.read("transactions/tx-1");
+  db.seed("transactions/tx-1", unauthorised);
+
+  await assertCode(callAdmin("admin-1", { action: "releaseEscrow", transactionId: "tx-1" }), "failed-precondition");
+  assert.equal(wallet().balanceCents, 0);
+  assert.equal(wallet().pendingCents, 85000); // still held
+  assert.equal(db.read("transactions/tx-1").escrowStatus, "ready_to_release");
+});
+
+test("a deal the buyer never authorised stays held, however old it is", async () => {
+  seedDeal("tx-1");
+  // Paid and meeting-ready, but the buyer never hands over the code.
+  db.seed("transactions/tx-1", { ...db.read("transactions/tx-1"), updatedAt: new Date(Date.now() - 400 * 24 * 3600 * 1000) });
+  assert.equal(db.read("transactions/tx-1").status, "meetup_ready");
+  assert.equal(db.read("transactions/tx-1").escrowStatus, "held");
+  assert.equal(wallet(), undefined);
+
+  // Nobody, including an admin, can complete it or release it without the buyer.
+  await assertCode(callAdmin("admin-1", { action: "releaseEscrow", transactionId: "tx-1" }), "failed-precondition");
+  await assertCode(callManage("admin-1", { action: "completeMeetup", transactionId: "tx-1", pin: "4821" }), "permission-denied");
+  assert.equal(db.read("transactions/tx-1").escrowStatus, "held");
+});
+
+test("no timer, schedule or deadline exists anywhere that could release money automatically", () => {
+  const { readdirSync, readFileSync } = require("node:fs");
+  const dir = new URL("../src/", import.meta.url);
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".ts"))) {
+    const source = readFileSync(new URL(file, dir), "utf8");
+    assert.ok(!/onSchedule|pubsub\.schedule|setInterval|setTimeout|firebase-functions\/v2\/scheduler/.test(source), `${file} must not use a timer or schedule`);
+  }
+  // And the release code never compares time against a deadline.
+  const release = readFileSync(new URL("walletAdmin.ts", dir), "utf8");
+  assert.ok(!/Date\.now\(\)|days?\b.*release|auto/i.test(release.replace(/\/\/.*$/gm, "")), "release must not depend on elapsed time");
 });

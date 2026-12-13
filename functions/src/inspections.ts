@@ -3,7 +3,8 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { isAdminUser } from "./adminAuth";
-import { planAgentCredit, walletFromData, walletRef, writeLedger } from "./walletLedger";
+import { LedgerBatch } from "./commissions";
+import { planAgentCredit } from "./walletLedger";
 
 // ---- business rules (from the Zama roadmap) ----
 
@@ -49,7 +50,10 @@ export const CHECKLISTS: Record<InspectionKind, string[]> = {
   ],
 };
 
-const CHECK_VALUES = ["pass", "fail", "na"];
+// An inspection describes the item's actual condition. There is no pass or
+// fail: each point is recorded as found, and the buyer decides for themselves.
+// An inspection is not a guarantee of quality.
+const CHECK_VALUES = ["as_described", "minor_issue", "major_issue", "na"];
 const MIN_PHOTOS = 3;
 const MAX_PHOTOS = 12;
 const OPEN_STATUSES = ["INSPECTION_REQUESTED", "AGENT_ASSIGNED", "INSPECTION_IN_PROGRESS"];
@@ -84,6 +88,31 @@ function text(value: unknown, field: string, max: number): string {
 type UserLookup = (uid: string) => Promise<{ displayName?: string | null; phoneNumber?: string | null } | null>;
 
 const defaultLookup: UserLookup = (uid) => getAuth().getUser(uid).catch(() => null);
+
+// If the seller takes an item down (or it sells) before its inspection has
+// taken place, the buyer gets their N$50 back. An inspection whose report has
+// already been submitted is left for an admin to finish: the work was done.
+export async function cancelOpenInspectionsForProduct(db: Firestore, productId: string, reason: string): Promise<number> {
+  let cancelled = 0;
+  await db.runTransaction(async (tx) => {
+    cancelled = 0;
+    const found = await tx.get(db.collection("inspections").where("productId", "==", productId).limit(50));
+    const open = found.docs.filter(
+      (doc) => OPEN_STATUSES.includes(String(doc.data().status)) && doc.data().reportStatus !== "submitted"
+    );
+    for (const doc of open) {
+      tx.update(doc.ref, {
+        status: "INSPECTION_CANCELLED",
+        cancelReason: reason,
+        cancelledBy: "system",
+        feeStatus: doc.data().feeStatus === "paid" ? "refund_due" : doc.data().feeStatus,
+        updatedAt: Date.now(),
+      });
+    }
+    cancelled = open.length;
+  });
+  return cancelled;
+}
 
 export function createInspections(db: Firestore, lookupUser: UserLookup = defaultLookup) {
   const inspectionRef = (id: string) => db.collection("inspections").doc(id);
@@ -404,7 +433,6 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
     if (action === "submitReport") {
       const checklist = request.data?.checklist;
       const photos = request.data?.photos;
-      const result = request.data?.result;
       const notes = typeof request.data?.notes === "string" ? request.data.notes.trim().slice(0, 1000) : "";
       const serialNumber =
         typeof request.data?.serialNumber === "string" ? request.data.serialNumber.trim().slice(0, 64) : "";
@@ -431,19 +459,12 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
         ) {
           throw new HttpsError("invalid-argument", "Answer every checklist item.");
         }
-        if (result !== "pass" && result !== "fail") {
-          throw new HttpsError("invalid-argument", "The result must be pass or fail.");
+        // The written findings are always required: they are the report.
+        if (!notes) {
+          throw new HttpsError("invalid-argument", "Describe the item's condition in your findings.");
         }
-        const failures = required.filter((key) => checklist[key] === "fail");
-        if (result === "pass" && failures.length > 0) {
-          throw new HttpsError("invalid-argument", "A passing inspection cannot have failed checklist items.");
-        }
-        if (result === "fail" && failures.length === 0) {
-          throw new HttpsError("invalid-argument", "A failed inspection needs at least one failed checklist item.");
-        }
-        if (result === "fail" && !notes) {
-          throw new HttpsError("invalid-argument", "Explain why the item failed.");
-        }
+        const minorIssues = required.filter((key) => checklist[key] === "minor_issue").length;
+        const majorIssues = required.filter((key) => checklist[key] === "major_issue").length;
 
         const prefix = `inspection-photos/${inspectionId}/`;
         if (
@@ -458,7 +479,8 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
         tx.update(ref, {
           report: {
             checklist: Object.fromEntries(required.map((key) => [key, checklist[key]])),
-            result,
+            minorIssues,
+            majorIssues,
             notes,
             serialNumber,
             photos,
@@ -504,24 +526,26 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
 
         const productRef = db.collection("products").doc(String(data.productId));
         const agentId = String(data.agentId);
-        const [productSnap, agentSnap, walletSnap] = await Promise.all([
+        const [productSnap, agentSnap] = await Promise.all([
           tx.get(productRef),
           tx.get(agentRef(agentId)),
-          tx.get(walletRef(db, agentId)),
         ]);
-        if (!productSnap.exists) {
-          throw new HttpsError("failed-precondition", "The listing no longer exists.");
-        }
-        const product = productSnap.data()!;
-        if (materialSnapshot(product) !== data.snapshotAtStart) {
+        const batch = new LedgerBatch(db, tx);
+        await batch.load(agentId);
+
+        // If the seller took the listing down after the agent did the work, the
+        // agent is still paid, but there is no listing left to carry the badge.
+        // If the listing is still there, it must be as the agent saw it.
+        if (productSnap.exists && materialSnapshot(productSnap.data()!) !== data.snapshotAtStart) {
           throw new HttpsError(
             "failed-precondition",
             "The listing changed after the agent started. Reject the report so the agent can look again."
           );
         }
 
-        const passed = data.report?.result === "pass";
-        const finalStatus = passed ? "INSPECTED" : "INSPECTION_FAILED";
+        // An approved report always means "this item was inspected and here is
+        // what was found". It is never a pass or a fail.
+        const finalStatus = "INSPECTED";
         const now = Date.now();
 
         tx.update(ref, {
@@ -531,23 +555,25 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
           reviewedAt: now,
           updatedAt: now,
         });
-        tx.update(productRef, {
-          inspection: {
-            status: finalStatus,
-            inspectionId,
-            agentId,
-            at: now,
-            ...(passed ? { snapshot: data.snapshotAtStart } : {}),
-          },
-        });
+        if (productSnap.exists) {
+          tx.update(productRef, {
+            inspection: {
+              status: finalStatus,
+              inspectionId,
+              agentId,
+              at: now,
+              snapshot: data.snapshotAtStart,
+              minorIssues: Number(data.report?.minorIssues || 0),
+              majorIssues: Number(data.report?.majorIssues || 0),
+            },
+          });
+        }
 
-        // The agent earns the whole inspection fee once the report is approved.
-        const before = walletFromData(walletSnap.data());
-        writeLedger(db, tx, {
-          sellerId: agentId,
-          sellerPhone: typeof agentSnap.data()?.phone === "string" ? agentSnap.data()!.phone : undefined,
-          before,
-          entries: planAgentCredit({
+        // The agent earns the whole inspection fee for doing the inspection,
+        // whatever condition the item turned out to be in.
+        batch.add(
+          agentId,
+          planAgentCredit({
             id: `inspectionfee_${inspectionId}`,
             type: "inspection_fee",
             agentId,
@@ -555,7 +581,9 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
             inspectionId,
             createdBy: uid,
           }),
-        });
+          typeof agentSnap.data()?.phone === "string" ? agentSnap.data()!.phone : undefined
+        );
+        batch.flush();
       });
       return { success: true };
     }

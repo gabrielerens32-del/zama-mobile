@@ -11,6 +11,7 @@ import {
   type WalletEntry,
 } from '../context/SellerWalletContext';
 import { auth } from '../lib/firebase';
+import { Brand } from "../constants/brand";
 
 const money = (value: number) =>
   `N$ ${Math.abs(value).toFixed(2)}`;
@@ -21,9 +22,9 @@ function describe(entry: WalletEntry): {
   amount: string;
   color: string;
 } {
-  const green = '#4CAF50';
-  const red = '#ff3b30';
-  const grey = '#666';
+  const green = Brand.color.success;
+  const red = Brand.color.error;
+  const grey = Brand.color.onSurfaceVariant;
 
   switch (entry.type) {
     case 'sale_pending':
@@ -35,6 +36,30 @@ function describe(entry: WalletEntry): {
     case 'escrow_release':
       return {
         title: 'Sale released to your balance',
+        amount: `+${money(entry.balanceDelta)}`,
+        color: green,
+      };
+    case 'food_cash_commission':
+      return {
+        title: 'Food order commission (5%)',
+        amount: `+${money(entry.debtDelta)} owed`,
+        color: red,
+      };
+    case 'inspection_fee':
+      return {
+        title: 'Inspection fee',
+        amount: `+${money(entry.balanceDelta)}`,
+        color: green,
+      };
+    case 'agent_share_pending':
+      return {
+        title: 'Commission share (pending until Zama collects the commission)',
+        amount: `${money(entry.pendingDelta)} pending`,
+        color: grey,
+      };
+    case 'agent_share_release':
+      return {
+        title: 'Commission share released',
         amount: `+${money(entry.balanceDelta)}`,
         color: green,
       };
@@ -94,10 +119,10 @@ export default function SellerWalletScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.label}>Waiting to be released</Text>
+        <Text style={styles.label}>Pending</Text>
         <Text style={styles.sales}>N$ {wallet.pending.toFixed(2)}</Text>
         <Text style={styles.note}>
-          Online sales are held until Zama releases them to your balance.
+          Online sales are held until the buyer has authorised the release and Zama pays it into your balance. Agent commission shares stay pending until Zama has collected the commission.
         </Text>
       </View>
 
@@ -150,7 +175,7 @@ export default function SellerWalletScreen() {
           • Online (EFT) sales are held, then released to your balance by Zama.
         </Text>
         <Text style={styles.info}>
-          • Cash sales add Zama's commission to the amount you owe.
+          • Cash sales are recorded in Zama, and Zama's commission (15%, or 5% on food) is added to the amount you owe.
         </Text>
         <Text style={styles.info}>
           • Anything you owe is taken from your balance before it is paid out.
@@ -163,7 +188,7 @@ export default function SellerWalletScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: Brand.color.surfaceContainerLowest,
     padding: 20,
     paddingTop: 60,
   },
@@ -175,7 +200,7 @@ const styles = StyleSheet.create({
   },
 
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: Brand.color.surfaceContainerLowest,
     borderRadius: 18,
     padding: 20,
     elevation: 5,
@@ -183,35 +208,35 @@ const styles = StyleSheet.create({
   },
 
   label: {
-    color: '#666',
+    color: Brand.color.onSurfaceVariant,
     fontSize: 16,
   },
 
   balance: {
     fontSize: 34,
     fontWeight: 'bold',
-    color: '#4CAF50',
+    color: Brand.color.success,
     marginTop: 10,
   },
 
   debt: {
     fontSize: 34,
     fontWeight: 'bold',
-    color: '#ff3b30',
+    color: Brand.color.error,
     marginTop: 10,
   },
 
   sales: {
     fontSize: 34,
     fontWeight: 'bold',
-    color: '#ff6600',
+    color: Brand.color.primary,
     marginTop: 10,
   },
 
 
 
   note: {
-    color: '#666',
+    color: Brand.color.onSurfaceVariant,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 10,
@@ -229,17 +254,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: Brand.color.outlineVariant,
   },
 
   rowTitle: {
     fontSize: 15,
-    color: '#222',
+    color: Brand.color.onSurface,
   },
 
   rowDate: {
     fontSize: 12,
-    color: '#999',
+    color: Brand.color.outline,
     marginTop: 2,
   },
 
@@ -249,14 +274,14 @@ const styles = StyleSheet.create({
   },
   infoBox: {
     marginTop: 35,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: Brand.color.surfaceContainerLow,
     borderRadius: 16,
     padding: 18,
   },
 
   info: {
     fontSize: 15,
-    color: '#444',
+    color: Brand.color.onSurfaceVariant,
     marginBottom: 12,
     lineHeight: 22,
   },

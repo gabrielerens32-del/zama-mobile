@@ -92,6 +92,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ---- commission receivables ----
+    // The commission a seller owes for one cash sale or food order, and how
+    // much of it Zama has collected. Written only by Cloud Functions.
+    match /commissionReceivables/{receivableId} {
+      allow read: if isSignedIn()
+        && (resource.data.sellerId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
     // ---- seller wallets and ledger ----
     // Money figures are written only by Cloud Functions. A seller can read
     // their own wallet and statement; administrators can read all of them.

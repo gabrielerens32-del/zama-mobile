@@ -8,15 +8,25 @@ import * as functions from "firebase-functions";
 import { defineSecret } from "firebase-functions/params";
 import {
   onDocumentCreated,
+  onDocumentDeleted,
   onDocumentUpdated,
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { createFoodChat } from "./foodChat";
+import {
+  createPushTokens,
+  notifyAdmins,
+  notifyUser,
+  planChatNotice,
+  planFoodOrderNotices,
+  planInspectionNotices,
+  planWalletNotice,
+} from "./notifications";
 import { createFoodWorkflow } from "./foodWorkflow";
-import { createInspections, inspectionStillValid } from "./inspections";
+import { cancelOpenInspectionsForProduct, createInspections, inspectionStillValid } from "./inspections";
 import { createTransactionWorkflow } from "./transactionWorkflow";
-import { createWalletAdmin } from "./walletLedger";
+import { createWalletAdmin } from "./walletAdmin";
 
 initializeApp();
 const db = getFirestore();
@@ -34,6 +44,58 @@ export const submitFoodReview = foodWorkflow.submitFoodReview;
 const foodChat = createFoodChat(db);
 export const sendFoodMessage = foodChat.sendFoodMessage;
 
+const pushTokens = createPushTokens(db);
+export const registerPushToken = pushTokens.registerPushToken;
+export const unregisterPushToken = pushTokens.unregisterPushToken;
+
+// Who hears about what is decided by the plan* functions in notifications.ts,
+// which are tested without Firebase. These triggers only deliver the result.
+export const onFoodOrderChanged = onDocumentWritten("foodOrders/{orderId}", async (event) => {
+  const after = event.data?.after?.data();
+  if (!after) return;
+  for (const planned of planFoodOrderNotices(event.data?.before?.data(), after, event.params.orderId)) {
+    await notifyUser(db, planned.userId, planned.notice);
+  }
+});
+
+export const onFoodMessageCreated = onDocumentCreated("foodOrders/{orderId}/messages/{messageId}", async (event) => {
+  const message = event.data?.data();
+  if (!message) return;
+  const order = await db.collection("foodOrders").doc(event.params.orderId).get();
+  if (!order.exists) return;
+  for (const planned of planChatNotice(order.data()!, message, event.params.orderId)) {
+    await notifyUser(db, planned.userId, planned.notice);
+  }
+});
+
+export const onInspectionChanged = onDocumentUpdated("inspections/{inspectionId}", async (event) => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  if (!before || !after) return;
+  const id = event.params.inspectionId;
+
+  for (const planned of planInspectionNotices(before, after, id)) {
+    await notifyUser(db, planned.userId, planned.notice);
+  }
+  if (before.reportStatus !== "submitted" && after.reportStatus === "submitted") {
+    await notifyAdmins(db, {
+      title: "Inspection report to review",
+      body: `${String(after.productTitle || "An item")} is waiting for your review.`,
+      type: "inspection",
+      relatedId: id,
+      route: `/inspection/${id}`,
+    });
+  }
+});
+
+export const onWalletEntryCreated = onDocumentCreated("walletLedger/{entryId}", async (event) => {
+  const entry = event.data?.data();
+  if (!entry) return;
+  for (const planned of planWalletNotice({ ...entry, id: event.params.entryId })) {
+    await notifyUser(db, planned.userId, planned.notice);
+  }
+});
+
 const walletAdmin = createWalletAdmin(db);
 export const manageWallet = walletAdmin.manageWallet;
 
@@ -41,11 +103,23 @@ const inspections = createInspections(db);
 export const manageAgent = inspections.manageAgent;
 export const manageInspection = inspections.manageInspection;
 
+// A listing that is deleted outright is also an item that is no longer available.
+export const onProductDeleted = onDocumentDeleted("products/{productId}", async (event) => {
+  await cancelOpenInspectionsForProduct(db, event.params.productId, "The seller removed the item.");
+});
+
 // An inspection only covers the product as it was inspected. If the seller
 // materially changes the listing afterwards, the INSPECTED badge is withdrawn.
 export const onProductChanged = onDocumentUpdated("products/{productId}", async (event) => {
   const after = event.data?.after.data();
-  if (!after || inspectionStillValid(after)) return;
+  if (!after) return;
+
+  // The item is no longer for sale: refund any inspection that has not happened yet.
+  if (after.status !== "active" || after.isSold === true) {
+    await cancelOpenInspectionsForProduct(db, event.params.productId, "The item is no longer available.");
+  }
+
+  if (inspectionStillValid(after)) return;
 
   const inspectionId = String(after.inspection?.inspectionId || "");
   const batch = db.batch();
@@ -298,18 +372,14 @@ export const onTransactionChange = onDocumentWritten(
     const transactionId = event.params.transactionId;
     const productTitle = after.productTitle || "an item";
 
-    const notify = async (userId: string, title: string, body: string) => {
-      if (!userId) return;
-      await db.collection("notifications").add({
-        userId,
+    const notify = (userId: string, title: string, body: string) =>
+      notifyUser(db, userId, {
         title,
         body,
         type: "transaction",
         relatedId: transactionId,
-        read: false,
-        createdAt: FieldValue.serverTimestamp(),
+        route: `/transaction/${transactionId}`,
       });
-    };
 
     if (!before) {
       if (after.mode === "buy_now") {

@@ -17,9 +17,15 @@ import InspectionBadge from "../../components/InspectionBadge";
 import { Brand } from "../../constants/brand";
 import {
   CHECKLISTS,
+  FINDING_COLOR,
+  FINDING_LABEL,
+  FINDING_MARK,
+  INSPECTION_DISCLAIMER,
   INSPECTION_FEE,
   STATUS_LABEL,
   inspectionPaymentReference,
+  issueSummary,
+  type CheckValue,
   type InspectionKind,
 } from "../../constants/inspection";
 import { useRoles } from "../../hooks/useRoles";
@@ -42,16 +48,14 @@ type Inspection = {
   reviewNote?: string;
   cancelReason?: string;
   report?: {
-    checklist: Record<string, "pass" | "fail" | "na">;
-    result: "pass" | "fail";
+    checklist: Record<string, CheckValue>;
+    minorIssues?: number;
+    majorIssues?: number;
     notes: string;
     serialNumber?: string;
     photos: string[];
   };
 };
-
-const CHECK_MARK = { pass: "✓", fail: "✗", na: "–" } as const;
-const CHECK_COLOR = { pass: "#2e7d32", fail: "#c62828", na: "#757575" } as const;
 
 export default function InspectionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -119,8 +123,8 @@ export default function InspectionDetailScreen() {
   }
 
   const isRequester = uid === inspection.requesterId;
-  const passed = inspection.status === "INSPECTED";
-  const showReport = !!inspection.report && (passed || isRequester || isAdmin || uid === inspection.agentId || uid === inspection.sellerId);
+  const isInspected = inspection.status === "INSPECTED";
+  const showReport = !!inspection.report && (isInspected || isRequester || isAdmin || uid === inspection.agentId || uid === inspection.sellerId);
   const checklist = CHECKLISTS[inspection.kind] ?? [];
 
   const section = {
@@ -155,10 +159,10 @@ export default function InspectionDetailScreen() {
           <Text style={{ fontSize: 18, fontWeight: "800", color: Brand.color.onSurface }}>{inspection.productTitle}</Text>
           <Text style={{ marginTop: 4, ...body }}>{inspection.town}</Text>
           <View style={{ marginTop: 10 }}>
-            {passed ? (
+            {isInspected ? (
               <InspectionBadge />
             ) : (
-              <Text style={{ fontWeight: "700", color: inspection.status === "INSPECTION_FAILED" ? Brand.color.error : Brand.color.primary }}>
+              <Text style={{ fontWeight: "700", color: Brand.color.primary }}>
                 {STATUS_LABEL[inspection.status] ?? inspection.status}
               </Text>
             )}
@@ -214,13 +218,17 @@ export default function InspectionDetailScreen() {
         {showReport && inspection.report && (
           <>
             <View style={section}>
-              <Text style={heading}>Checklist</Text>
+              <Text style={heading}>What the agent found</Text>
+              <Text style={{ fontWeight: "700", color: Brand.color.onSurface, marginBottom: 8 }}>
+                {issueSummary(inspection.report.minorIssues, inspection.report.majorIssues)}
+              </Text>
               {checklist.map((item) => {
-                const value = inspection.report!.checklist[item.key] ?? "na";
+                const value = (inspection.report!.checklist[item.key] ?? "na") as CheckValue;
                 return (
                   <View key={item.key} style={{ flexDirection: "row", paddingVertical: 5 }}>
-                    <Text style={{ width: 24, fontWeight: "900", color: CHECK_COLOR[value] }}>{CHECK_MARK[value]}</Text>
+                    <Text style={{ width: 24, fontWeight: "900", color: FINDING_COLOR[value] }}>{FINDING_MARK[value]}</Text>
                     <Text style={{ flex: 1, color: Brand.color.onSurface }}>{item.label}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: FINDING_COLOR[value] }}>{FINDING_LABEL[value]}</Text>
                   </View>
                 );
               })}
@@ -231,10 +239,14 @@ export default function InspectionDetailScreen() {
 
             {inspection.report.notes ? (
               <View style={section}>
-                <Text style={heading}>Agent's notes</Text>
+                <Text style={heading}>Agent's findings</Text>
                 <Text style={body}>{inspection.report.notes}</Text>
               </View>
             ) : null}
+
+            <View style={section}>
+              <Text style={body}>{INSPECTION_DISCLAIMER}</Text>
+            </View>
 
             {photoUrls.length > 0 && (
               <View style={section}>
@@ -260,7 +272,7 @@ export default function InspectionDetailScreen() {
           <View style={section}>
             <Text style={heading}>Review this report</Text>
             <Text style={body}>
-              Approving gives the listing the INSPECTED badge{inspection.report?.result === "fail" ? " (this report is a fail, so it will be recorded as failed)" : ""} and pays the agent N${INSPECTION_FEE}.
+              Approving gives the listing the INSPECTED badge, whatever the findings, and pays the agent N${INSPECTION_FEE}. The badge means a report exists to read. It is not a pass.
             </Text>
             <TextInput
               value={rejectNote}

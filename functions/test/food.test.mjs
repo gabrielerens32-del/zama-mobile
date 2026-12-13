@@ -7,6 +7,7 @@ import { createFakeDb } from "./fakeDb.mjs";
 
 const require = createRequire(import.meta.url);
 const { createFoodWorkflow, parseFoodPrice } = require("../lib/foodWorkflow.js");
+const { createWalletAdmin } = require("../lib/walletAdmin.js");
 
 let db;
 let place;
@@ -223,4 +224,70 @@ test("ratings and comments are validated and the seller cannot review their own 
   await assertCode(run(review, undefined, { foodId: "food-1", rating: 5, comment: "x" }), "unauthenticated");
   await assertCode(rate("seller-1", 5), "permission-denied");
   assert.equal(food().reviews, 0);
+});
+
+// ---------------- Zama's 5% on food ----------------
+
+const wallet = () => db.read("sellerWallets/seller-1");
+const deliver = async (id) => {
+  for (const s of ["Accepted", "Preparing", "Ready", "Delivered"]) await move("seller-1", id, s);
+};
+
+test("a delivered food order adds Zama's 5% to what the seller owes", async () => {
+  const id = await newOrder(2); // 2 x N$45 = N$90
+  await deliver(id);
+
+  assert.equal(wallet().debtCents, 450); // 5% of N$90 = N$4.50
+  assert.equal(wallet().totalSalesCents, 9000);
+  assert.equal(db.read(`foodOrders/${id}`).commissionCents, 450);
+  const receivable = db.read(`commissionReceivables/food_${id}`);
+  assert.equal(receivable.commissionCents, 450);
+  assert.equal(receivable.source, "food");
+  assert.equal(receivable.open, true);
+  assert.equal(wallet().balanceCents, 0); // food is paid in cash, so Zama holds nothing
+});
+
+test("nothing is recorded until the order is actually delivered, or if it is cancelled", async () => {
+  const id = await newOrder(2);
+  for (const s of ["Accepted", "Preparing", "Ready"]) await move("seller-1", id, s);
+  assert.equal(wallet(), undefined);
+
+  const second = await newOrder(1);
+  await move("seller-1", second, "Cancelled");
+  assert.equal(wallet(), undefined);
+  assert.equal(db.read(`commissionReceivables/food_${second}`), undefined);
+});
+
+test("the food commission is 5%, not the 15% charged on other sales", async () => {
+  const id = await newOrder(1);
+  await deliver(id);
+  assert.equal(wallet().debtCents, 225); // N$2.25 of N$45
+});
+
+test("a food order cannot be delivered twice, so its commission cannot be charged twice", async () => {
+  const id = await newOrder(1);
+  await deliver(id);
+  await assertCode(move("seller-1", id, "Delivered"), "failed-precondition");
+  assert.equal(wallet().debtCents, 225);
+});
+
+test("a food commission is taken from the seller's balance when they have one", async () => {
+  db.seed("sellerWallets/seller-1", { sellerId: "seller-1", balanceCents: 1000, pendingCents: 0, debtCents: 0, totalSalesCents: 0 });
+  const id = await newOrder(2);
+  await deliver(id);
+
+  assert.equal(wallet().debtCents, 0);
+  assert.equal(wallet().balanceCents, 1000 - 450);
+  assert.equal(db.read(`commissionReceivables/food_${id}`).open, false);
+});
+
+test("a seller pays a food commission through the same admin payment as any other", async () => {
+  db.seed("users/admin-1", { isAdmin: true });
+  const walletAdmin = createWalletAdmin(db).manageWallet;
+  const id = await newOrder(2);
+  await deliver(id);
+
+  await run(walletAdmin, "admin-1", { action: "recordDebtPayment", sellerId: "seller-1", amount: 4.5, reference: "EFT-5", requestId: "food-pay-0001" });
+  assert.equal(wallet().debtCents, 0);
+  assert.equal(db.read(`commissionReceivables/food_${id}`).open, false);
 });

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from "react-native";
 
 import { Brand } from "../constants/brand";
-import { INSPECTION_FEE, inspectionKindFor } from "../constants/inspection";
+import { INSPECTION_DISCLAIMER, INSPECTION_FEE, inspectionKindFor, issueSummary } from "../constants/inspection";
 import { auth, db } from "../lib/firebase";
 import { manageInspectionRequest } from "../lib/inspectionActions";
 import InspectionBadge from "./InspectionBadge";
@@ -14,7 +14,7 @@ type Props = {
   category?: string;
   sellerId?: string;
   isSold?: boolean;
-  inspection?: { status?: string; inspectionId?: string };
+  inspection?: { status?: string; inspectionId?: string; minorIssues?: number; majorIssues?: number };
 };
 
 const OPEN = ["INSPECTION_REQUESTED", "AGENT_ASSIGNED", "INSPECTION_IN_PROGRESS"];
@@ -26,8 +26,8 @@ const card = {
   backgroundColor: Brand.color.surfaceContainerLowest,
 } as const;
 
-// The inspection area of a listing: the badge when it has passed, otherwise a
-// way for a buyer to request one (devices and furniture only).
+// The inspection area of a listing: the badge when it has been inspected,
+// otherwise a way for a buyer to request one (devices and furniture only).
 export default function InspectionSection({ productId, category, sellerId, isSold, inspection }: Props) {
   const router = useRouter();
   const uid = auth.currentUser?.uid;
@@ -58,8 +58,11 @@ export default function InspectionSection({ productId, category, sellerId, isSol
     return (
       <View style={card}>
         <InspectionBadge />
-        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
-          A Zama Agent checked this item in person and it passed. The report and photos are below.
+        <Text style={{ marginTop: 8, fontWeight: "700", color: Brand.color.onSurface }}>
+          {issueSummary(inspection?.minorIssues, inspection?.majorIssues)}
+        </Text>
+        <Text style={{ marginTop: 6, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
+          A Zama Agent looked at this item in person. Reading the report is free. {INSPECTION_DISCLAIMER}
         </Text>
         {inspection?.inspectionId ? (
           <TouchableOpacity onPress={() => router.push(`/inspection/${inspection.inspectionId}` as any)}>
@@ -73,13 +76,7 @@ export default function InspectionSection({ productId, category, sellerId, isSol
   const kind = inspectionKindFor(category);
   if (!kind || isSold || !uid) return null;
 
-  if (sellerId === uid) {
-    return status === "INSPECTION_FAILED" ? (
-      <View style={card}>
-        <Text style={{ fontWeight: "700", color: Brand.color.error }}>This listing did not pass a Zama inspection.</Text>
-      </View>
-    ) : null;
-  }
+  if (sellerId === uid) return null;
 
   const request = async () => {
     try {
@@ -105,11 +102,6 @@ export default function InspectionSection({ productId, category, sellerId, isSol
 
   return (
     <View style={card}>
-      {status === "INSPECTION_FAILED" && (
-        <Text style={{ marginBottom: 8, fontWeight: "700", color: Brand.color.error }}>
-          An earlier inspection of this item did not pass.
-        </Text>
-      )}
       {status === "INSPECTION_EXPIRED" && (
         <Text style={{ marginBottom: 8, color: Brand.color.onSurfaceVariant }}>
           This listing was changed after it was inspected, so that inspection no longer applies.
@@ -127,7 +119,7 @@ export default function InspectionSection({ productId, category, sellerId, isSol
         <>
           <Text style={{ fontWeight: "700", color: Brand.color.onSurface }}>Want it checked first?</Text>
           <Text style={{ marginTop: 4, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
-            A Zama Agent can inspect this {kind === "device" ? "device" : "furniture"} before you buy. N${INSPECTION_FEE}, transport included.
+            Optional. A Zama Agent can inspect this {kind === "device" ? "device" : "furniture"} before you buy, and you can still buy without one. N${INSPECTION_FEE}, transport included.
           </Text>
           <TouchableOpacity
             onPress={confirmRequest}

@@ -94,6 +94,8 @@ beforeEach(async () => {
     });
     await setDoc(doc(db, "inspectionPayments", "insp-open"), { reference: "FNB-1", amountCents: 5000 });
     await setDoc(doc(db, "inspectionContacts", "insp-open"), { agentId: "agent-1", sellerPhone: "+264811000001" });
+    await setDoc(doc(db, "commissionReceivables", "tx_t1"), { sellerId: "seller-1", commissionCents: 15000, collectedCents: 0, open: true });
+    await setDoc(doc(db, "pushTokens", "tok-1"), { userId: "buyer-1", token: "ExponentPushToken[abcdefghij12]" });
     await setDoc(doc(db, "foods", "food-1"), {
       sellerId: "seller-1",
       name: "Test meal",
@@ -306,6 +308,28 @@ test("wallet and ledger money can never be written from the client", async () =>
   // Not even an administrator edits money directly; they go through the manageWallet function.
   await assertFails(updateDoc(doc(adminDb, "sellerWallets", "seller-1"), { balanceCents: 1 }));
   await assertFails(addDoc(collection(adminDb, "walletLedger"), { sellerId: "seller-1", balanceDeltaCents: 1 }));
+});
+
+test("a seller sees their own commission receivables, administrators see all, nobody can edit them", async () => {
+  const sellerDb = dbFor("seller-1");
+
+  await assertSucceeds(getDoc(doc(sellerDb, "commissionReceivables", "tx_t1")));
+  await assertSucceeds(getDocs(query(collection(sellerDb, "commissionReceivables"), where("sellerId", "==", "seller-1"))));
+  await assertSucceeds(getDocs(collection(dbFor("admin-1"), "commissionReceivables")));
+  await assertFails(getDoc(doc(dbFor("buyer-1"), "commissionReceivables", "tx_t1")));
+  await assertFails(getDocs(collection(sellerDb, "commissionReceivables"))); // unfiltered
+
+  // A seller cannot wipe what they owe.
+  await assertFails(updateDoc(doc(sellerDb, "commissionReceivables", "tx_t1"), { collectedCents: 15000, open: false }));
+  await assertFails(deleteDoc(doc(sellerDb, "commissionReceivables", "tx_t1")));
+  await assertFails(updateDoc(doc(dbFor("admin-1"), "commissionReceivables", "tx_t1"), { collectedCents: 1 }));
+});
+
+test("push tokens are private: nobody can read, write or list them from the app", async () => {
+  await assertFails(getDoc(doc(dbFor("buyer-1"), "pushTokens", "tok-1")));
+  await assertFails(getDocs(collection(dbFor("buyer-1"), "pushTokens")));
+  await assertFails(setDoc(doc(dbFor("buyer-1"), "pushTokens", "mine"), { userId: "buyer-1", token: "ExponentPushToken[abcdefghij12]" }));
+  await assertFails(getDoc(doc(dbFor("admin-1"), "pushTokens", "tok-1")));
 });
 
 test("agent records are visible to the agent and administrators only", async () => {

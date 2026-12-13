@@ -1,4 +1,5 @@
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
+import { unregisterPushNotifications } from "../lib/pushNotifications";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { auth } from "../lib/firebase";
 
@@ -30,6 +31,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = async () => {
+    // Must happen while still signed in, so this phone stops getting their notifications.
+    await unregisterPushNotifications();
     await signOut(auth);
   };
 

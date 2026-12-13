@@ -1,6 +1,8 @@
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { LedgerBatch, addSellerEntries } from "./commissions";
+import { FOOD_COMMISSION_RATE, planFoodSale, toCents } from "./walletLedger";
 
 const MAX_ORDER_QUANTITY = 20;
 const MAX_REVIEW_LENGTH = 500;
@@ -186,6 +188,41 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
       };
       const timestampField = STATUS_TIMESTAMP_FIELD[nextStatus];
       if (timestampField) updates[timestampField] = Date.now();
+
+      // Food is paid in cash to the seller. When it is delivered, Zama's 5%
+      // becomes commission the seller owes, recorded for this one order.
+      if (nextStatus === "Delivered") {
+        const sellerId = String(order.sellerId);
+        const grossCents = toCents(Number(order.totalPrice));
+        const commissionCents = Math.round(grossCents * FOOD_COMMISSION_RATE);
+
+        const batch = new LedgerBatch(db, tx);
+        await batch.load(sellerId);
+        await addSellerEntries(batch, {
+          sellerId,
+          sellerPhone: typeof order.sellerPhone === "string" ? order.sellerPhone : undefined,
+          entries: planFoodSale(batch.current(sellerId), { sellerId, orderId, grossCents, commissionCents }),
+          newReceivable:
+            commissionCents > 0
+              ? {
+                  id: `food_${orderId}`,
+                  sellerId,
+                  source: "food",
+                  sourceId: orderId,
+                  commissionCents,
+                  collectedCents: 0,
+                  agentId: null,
+                  agentShareCents: 0,
+                  agentReleasedCents: 0,
+                  createdAt: Date.now(),
+                }
+              : undefined,
+          createdBy: "system",
+        });
+        batch.flush();
+        updates.commissionCents = commissionCents;
+        updates.commissionRate = FOOD_COMMISSION_RATE;
+      }
 
       // A cancelled order returns its stock to the listing.
       if (nextStatus === "Cancelled") {

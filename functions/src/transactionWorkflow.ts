@@ -2,16 +2,10 @@ import * as crypto from "crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, type DocumentData, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { isAdminUser } from "./adminAuth";
+import { providerFor } from "./payments";
+import { LedgerBatch, addSellerEntries, planAgentSharePending, type Receivable } from "./commissions";
 import { AGENT_COMMISSION_SHARE } from "./inspections";
-import {
-  COMMISSION_RATE,
-  planAgentCredit,
-  planSale,
-  settlementAmounts,
-  walletFromData,
-  walletRef,
-  writeLedger,
-} from "./walletLedger";
+import { COMMISSION_RATE, planSale, settlementAmounts } from "./walletLedger";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 
 const MIN_NEGOTIATION_PERCENT = 0.5;
@@ -397,12 +391,12 @@ export function createTransactionWorkflow(db: Firestore) {
         }
 
         const productRef = db.collection("products").doc(String(data.productId || ""));
-        const sellerWalletRef = walletRef(db, String(data.sellerId));
-        const [secretSnap, productSnap, walletSnap] = await Promise.all([
+        const [secretSnap, productSnap] = await Promise.all([
           firestoreTransaction.get(secretRef),
           firestoreTransaction.get(productRef),
-          firestoreTransaction.get(sellerWalletRef),
         ]);
+        const batch = new LedgerBatch(db, firestoreTransaction);
+        await batch.load(String(data.sellerId));
 
         // If this listing carries a valid inspection, its agent earns a share
         // of Zama's commission. Firestore needs every read to happen before
@@ -416,9 +410,7 @@ export function createTransactionWorkflow(db: Firestore) {
           inspectionInfo.agentId !== data.buyerId
             ? inspectionInfo.agentId
             : null;
-        const agentWalletSnap = shareAgentId
-          ? await firestoreTransaction.get(walletRef(db, shareAgentId))
-          : null;
+        if (shareAgentId) await batch.load(shareAgentId);
         if (!secretSnap.exists) {
           throw new HttpsError("failed-precondition", "Meetup credentials are unavailable. Ask the seller to prepare the meetup again.");
         }
@@ -458,41 +450,65 @@ export function createTransactionWorkflow(db: Firestore) {
 
         // Record the money in the same transaction as the status change, so
         // a deal can never be completed without its ledger entry (or the
-        // reverse). Online payments are held until an admin releases them; a
-        // cash sale adds Zama's commission to what the seller owes.
+        // reverse). Online payments are held until an admin releases them. A
+        // cash sale adds Zama's commission to what the seller owes, as a
+        // receivable for this one sale.
         const amounts = settlementAmounts(data);
-        const before = walletFromData(walletSnap.data());
-        const entries = planSale(before, {
-          sellerId: String(data.sellerId),
-          transactionId,
-          paymentMethod: data.paymentMethod === "cash" ? "cash" : "eft",
-          grossCents: amounts.grossCents,
-          commissionCents: amounts.commissionCents,
-        });
-        writeLedger(db, firestoreTransaction, {
-          sellerId: String(data.sellerId),
-          sellerPhone: typeof data.sellerPhone === "string" ? data.sellerPhone : undefined,
-          before,
-          entries,
-        });
+        const isCash = data.paymentMethod === "cash";
+        const sellerId = String(data.sellerId);
 
         const agentShareCents = shareAgentId
           ? Math.floor(amounts.commissionCents * AGENT_COMMISSION_SHARE)
           : 0;
+
+        // The agent's share is only ever pending here. It is released once
+        // Zama has actually collected this sale's commission: from the seller
+        // for cash, or when the held online payment is released.
         if (shareAgentId && agentShareCents > 0) {
-          writeLedger(db, firestoreTransaction, {
-            sellerId: shareAgentId,
-            before: walletFromData(agentWalletSnap?.data()),
-            entries: planAgentCredit({
-              id: `agentshare_${transactionId}`,
-              type: "agent_commission_share",
+          batch.add(
+            shareAgentId,
+            planAgentSharePending({
               agentId: shareAgentId,
-              amountCents: agentShareCents,
               transactionId,
               inspectionId: String(inspectionInfo.inspectionId || ""),
-              createdBy: "system",
-            }),
-          });
+              cents: agentShareCents,
+            })
+          );
+        }
+
+        const receivable: Receivable | undefined =
+          isCash && amounts.commissionCents > 0
+            ? {
+                id: `tx_${transactionId}`,
+                sellerId,
+                source: "marketplace",
+                sourceId: transactionId,
+                commissionCents: amounts.commissionCents,
+                collectedCents: 0,
+                agentId: shareAgentId && agentShareCents > 0 ? shareAgentId : null,
+                agentShareCents: shareAgentId ? agentShareCents : 0,
+                agentReleasedCents: 0,
+                createdAt: Date.now(),
+              }
+            : undefined;
+
+        await addSellerEntries(batch, {
+          sellerId,
+          sellerPhone: typeof data.sellerPhone === "string" ? data.sellerPhone : undefined,
+          entries: planSale(batch.current(sellerId), {
+            sellerId,
+            transactionId,
+            paymentMethod: isCash ? "cash" : "eft",
+            grossCents: amounts.grossCents,
+            commissionCents: amounts.commissionCents,
+          }),
+          newReceivable: receivable,
+          createdBy: "system",
+        });
+        batch.flush();
+
+        // Writes only from here: Firestore needs every read to come first.
+        if (shareAgentId && agentShareCents > 0) {
           firestoreTransaction.update(
             db.collection("inspections").doc(String(inspectionInfo.inspectionId)),
             { commissionShareTransactionId: transactionId, commissionShareCents: agentShareCents }
@@ -500,7 +516,14 @@ export function createTransactionWorkflow(db: Firestore) {
         }
 
         firestoreTransaction.update(transactionRef, {
-          ...(shareAgentId ? { agentId: shareAgentId, agentShareCents } : {}),
+          ...(shareAgentId && agentShareCents > 0
+            ? { agentId: shareAgentId, agentShareCents, agentShareStatus: "pending" }
+            : {}),
+          // The buyer gave the seller their meetup code, which is the buyer's
+          // explicit authorisation to release this payment. Releasing money
+          // to the seller requires this and nothing else can replace it.
+          releaseAuthorisation: "buyer_code",
+          releaseAuthorisedAt: FieldValue.serverTimestamp(),
           ledgerGrossCents: amounts.grossCents,
           ledgerCommissionCents: amounts.commissionCents,
           ledgerNetCents: amounts.netCents,
@@ -714,6 +737,7 @@ export function createTransactionWorkflow(db: Firestore) {
             // Zama does not hold cash, so escrow does not apply.
             escrowStatus: "not_applicable",
             settlement: "direct_cash",
+            paymentProvider: providerFor("cash").id,
             lastActionBy: "seller",
             updatedAt: FieldValue.serverTimestamp(),
           });
@@ -766,6 +790,7 @@ export function createTransactionWorkflow(db: Firestore) {
             paymentStatus: "paid",
             escrowStatus: "held",
             settlement: "escrow",
+            paymentProvider: providerFor("eft").id,
             lastActionBy: "admin",
             updatedAt: FieldValue.serverTimestamp(),
           });

@@ -5,11 +5,13 @@ import {
   type Firestore,
   type Transaction,
 } from "firebase-admin/firestore";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { isAdminUser } from "./adminAuth";
+import { HttpsError } from "firebase-functions/v2/https";
 
-// Zama's commission on a successful marketplace sale.
+// Zama's commission on an ordinary marketplace sale.
 export const COMMISSION_RATE = 0.15;
+
+// Zama's commission on a food sale.
+export const FOOD_COMMISSION_RATE = 0.05;
 
 // All money is held as whole cents (integers), so rounding can never drift.
 export type WalletState = {
@@ -60,7 +62,7 @@ export function applyEntries(wallet: WalletState, entries: LedgerEntry[]): Walle
   return next;
 }
 
-function entry(partial: Partial<LedgerEntry> & Pick<LedgerEntry, "id" | "type" | "sellerId" | "createdBy">): LedgerEntry {
+export function makeEntry(partial: Partial<LedgerEntry> & Pick<LedgerEntry, "id" | "type" | "sellerId" | "createdBy">): LedgerEntry {
   return {
     balanceDeltaCents: 0,
     pendingDeltaCents: 0,
@@ -82,7 +84,7 @@ function debtOffset(
 ): LedgerEntry | null {
   const amount = Math.min(wallet.balanceCents, wallet.debtCents);
   if (amount <= 0) return null;
-  return entry({
+  return makeEntry({
     id,
     type: "debt_offset",
     sellerId,
@@ -118,7 +120,7 @@ export function planSale(
   const net = p.grossCents - p.commissionCents;
   const sale =
     p.paymentMethod === "eft"
-      ? entry({
+      ? makeEntry({
           id: `sale_${p.transactionId}`,
           type: "sale_pending",
           sellerId: p.sellerId,
@@ -129,7 +131,7 @@ export function planSale(
           commissionCents: p.commissionCents,
           createdBy: "system",
         })
-      : entry({
+      : makeEntry({
           id: `sale_${p.transactionId}`,
           type: "sale_cash_commission",
           sellerId: p.sellerId,
@@ -143,11 +145,30 @@ export function planSale(
   return withOffset(wallet, [sale], `offset_${p.transactionId}`, p.sellerId, "system", p.transactionId);
 }
 
+// A food order is paid in cash to the seller, so Zama's 5% becomes debt the
+// seller owes, in the same way as a cash marketplace sale.
+export function planFoodSale(
+  wallet: WalletState,
+  p: { sellerId: string; orderId: string; grossCents: number; commissionCents: number }
+): LedgerEntry[] {
+  const sale = makeEntry({
+    id: `foodsale_${p.orderId}`,
+    type: "food_cash_commission",
+    sellerId: p.sellerId,
+    debtDeltaCents: p.commissionCents,
+    totalSalesDeltaCents: p.grossCents,
+    grossCents: p.grossCents,
+    commissionCents: p.commissionCents,
+    createdBy: "system",
+  });
+  return withOffset(wallet, [sale], `food_offset_${p.orderId}`, p.sellerId, "system");
+}
+
 export function planRelease(
   wallet: WalletState,
   p: { sellerId: string; transactionId: string; netCents: number; createdBy: string }
 ): LedgerEntry[] {
-  const release = entry({
+  const release = makeEntry({
     id: `release_${p.transactionId}`,
     type: "escrow_release",
     sellerId: p.sellerId,
@@ -173,7 +194,7 @@ export function planAgentCredit(p: {
 }): LedgerEntry[] {
   if (!Number.isInteger(p.amountCents) || p.amountCents <= 0) return [];
   return [
-    entry({
+    makeEntry({
       id: p.id,
       type: p.type,
       sellerId: p.agentId,
@@ -193,7 +214,7 @@ export function planPayout(
     throw new HttpsError("failed-precondition", "That is more than the seller's available balance.");
   }
   return [
-    entry({
+    makeEntry({
       id: `payout_${p.requestId}`,
       type: "payout",
       sellerId: p.sellerId,
@@ -212,7 +233,7 @@ export function planDebtPayment(
     throw new HttpsError("failed-precondition", "That is more than the seller owes.");
   }
   return [
-    entry({
+    makeEntry({
       id: `debtpay_${p.requestId}`,
       type: "debt_payment",
       sellerId: p.sellerId,
@@ -277,98 +298,4 @@ export function writeLedger(
     firestoreTransaction.create(db.collection("walletLedger").doc(item.id), doc);
   }
   return after;
-}
-
-function requireAmountCents(value: unknown): number {
-  const amount = Number(value);
-  const cents = toCents(amount);
-  if (!Number.isFinite(amount) || cents <= 0 || cents > 100_000_000 || Math.abs(amount * 100 - cents) > 1e-6) {
-    throw new HttpsError("invalid-argument", "Enter a valid amount with at most 2 decimals.");
-  }
-  return cents;
-}
-
-function requireText(value: unknown, field: string, max: number): string {
-  if (typeof value !== "string" || !value.trim() || value.trim().length > max) {
-    throw new HttpsError("invalid-argument", `${field} is required (up to ${max} characters).`);
-  }
-  return value.trim();
-}
-
-export function createWalletAdmin(db: Firestore) {
-  const manageWallet = onCall(async (request) => {
-    if (!request.auth) {
-      throw new HttpsError("unauthenticated", "Please sign in to continue.");
-    }
-    const uid = request.auth.uid;
-    if (!(await isAdminUser(db, uid))) {
-      throw new HttpsError("permission-denied", "Only a Zama administrator can manage wallets.");
-    }
-
-    const action = request.data?.action;
-
-    if (action === "releaseEscrow") {
-      const transactionId = requireText(request.data?.transactionId, "Transaction ID", 128);
-      const transactionRef = db.collection("transactions").doc(transactionId);
-
-      await db.runTransaction(async (tx) => {
-        const transactionSnap = await tx.get(transactionRef);
-        if (!transactionSnap.exists) {
-          throw new HttpsError("not-found", "Transaction not found.");
-        }
-        const data = transactionSnap.data()!;
-        if (
-          data.status !== "completed" ||
-          data.paymentMethod !== "eft" ||
-          data.escrowStatus !== "ready_to_release" ||
-          typeof data.ledgerNetCents !== "number"
-        ) {
-          throw new HttpsError("failed-precondition", "These funds are not ready to release.");
-        }
-        const sellerId = String(data.sellerId);
-        const walletSnap = await tx.get(walletRef(db, sellerId));
-        const before = walletFromData(walletSnap.data());
-        const entries = planRelease(before, {
-          sellerId,
-          transactionId,
-          netCents: data.ledgerNetCents,
-          createdBy: uid,
-        });
-        writeLedger(db, tx, { sellerId, before, entries });
-        tx.update(transactionRef, {
-          escrowStatus: "released",
-          releasedAt: FieldValue.serverTimestamp(),
-          releasedBy: uid,
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-      });
-      return { success: true };
-    }
-
-    if (action === "recordPayout" || action === "recordDebtPayment") {
-      const sellerId = requireText(request.data?.sellerId, "Seller ID", 128);
-      const amountCents = requireAmountCents(request.data?.amount);
-      const reference = requireText(request.data?.reference, "Payment reference", 100);
-      const requestId = requireText(request.data?.requestId, "Request ID", 64);
-      if (!/^[A-Za-z0-9_-]{8,64}$/.test(requestId)) {
-        throw new HttpsError("invalid-argument", "Request ID is invalid.");
-      }
-
-      await db.runTransaction(async (tx) => {
-        const walletSnap = await tx.get(walletRef(db, sellerId));
-        if (!walletSnap.exists) {
-          throw new HttpsError("not-found", "This seller has no wallet.");
-        }
-        const before = walletFromData(walletSnap.data());
-        const plan = action === "recordPayout" ? planPayout : planDebtPayment;
-        const entries = plan(before, { sellerId, amountCents, requestId, reference, createdBy: uid });
-        writeLedger(db, tx, { sellerId, before, entries });
-      });
-      return { success: true };
-    }
-
-    throw new HttpsError("invalid-argument", "Unsupported wallet action.");
-  });
-
-  return { manageWallet };
 }

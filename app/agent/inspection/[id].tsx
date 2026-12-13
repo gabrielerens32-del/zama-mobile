@@ -16,7 +16,7 @@ import {
 } from "react-native";
 
 import { Brand } from "../../../constants/brand";
-import { CHECKLISTS, STATUS_LABEL, type CheckValue, type InspectionKind } from "../../../constants/inspection";
+import { CHECKLISTS, FINDING_COLOR, FINDING_LABEL, STATUS_LABEL, type CheckValue, type InspectionKind } from "../../../constants/inspection";
 import { auth, db } from "../../../lib/firebase";
 import { manageInspectionRequest } from "../../../lib/inspectionActions";
 import { uploadImageAsync } from "../../../lib/uploadImage";
@@ -106,9 +106,8 @@ export default function AgentInspectionScreen() {
       Alert.alert("Checklist incomplete", "Answer every item (use N/A if it does not apply).");
       return;
     }
-    const failed = items.some((item) => answers[item.key] === "fail");
-    if (failed && !notes.trim()) {
-      Alert.alert("Add a note", "Explain what failed so the buyer and Zama understand.");
+    if (!notes.trim()) {
+      Alert.alert("Describe what you found", "Write a short summary of the item's condition. The buyer reads this.");
       return;
     }
     if (photos.length < MIN_PHOTOS) {
@@ -126,7 +125,6 @@ export default function AgentInspectionScreen() {
         action: "submitReport",
         inspectionId: String(id),
         checklist: answers,
-        result: failed ? "fail" : "pass",
         notes: notes.trim(),
         serialNumber: serial.trim(),
         photos: paths,
@@ -180,7 +178,7 @@ export default function AgentInspectionScreen() {
           backgroundColor: selected ? color : "transparent",
         }}
       >
-        <Text style={{ color: selected ? "#fff" : Brand.color.onSurface, fontWeight: "700", fontSize: 12 }}>{label}</Text>
+        <Text style={{ color: selected ? Brand.color.surfaceContainerLowest : Brand.color.onSurface, fontWeight: "700", fontSize: 12 }}>{label}</Text>
       </TouchableOpacity>
     );
   };
@@ -252,10 +250,10 @@ export default function AgentInspectionScreen() {
               {items.map((item) => (
                 <View key={item.key} style={{ paddingVertical: 8 }}>
                   <Text style={{ color: Brand.color.onSurface, marginBottom: 6 }}>{item.label}</Text>
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    {chip(item.key, "pass", "Pass", "#2e7d32")}
-                    {chip(item.key, "fail", "Fail", "#c62828")}
-                    {chip(item.key, "na", "N/A", "#757575")}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {(["as_described", "minor_issue", "major_issue", "na"] as CheckValue[]).map((value) =>
+                      chip(item.key, value, FINDING_LABEL[value], FINDING_COLOR[value])
+                    )}
                   </View>
                 </View>
               ))}
@@ -269,8 +267,11 @@ export default function AgentInspectionScreen() {
             )}
 
             <View style={card}>
-              <Text style={heading}>Notes</Text>
-              <TextInput value={notes} onChangeText={setNotes} placeholder="Anything the buyer should know. Required if anything failed." multiline maxLength={1000} style={{ ...input, minHeight: 80 }} />
+              <Text style={heading}>Your findings</Text>
+              <Text style={{ ...muted, marginBottom: 8 }}>
+                Describe the item's condition as you found it, in plain words. There is no pass or fail: the buyer reads this and decides for themselves.
+              </Text>
+              <TextInput value={notes} onChangeText={setNotes} placeholder="For example: works well, two scratches on the back, battery drains quickly." multiline maxLength={1000} style={{ ...input, minHeight: 100 }} />
             </View>
 
             <View style={card}>
@@ -280,7 +281,7 @@ export default function AgentInspectionScreen() {
                   <TouchableOpacity key={uri} onPress={() => setPhotos((current) => current.filter((_, i) => i !== index))}>
                     <Image source={{ uri }} style={{ width: 90, height: 90, borderRadius: 10 }} />
                     <View style={{ position: "absolute", top: 4, right: 4, backgroundColor: "#000a", borderRadius: 10 }}>
-                      <Ionicons name="close" size={16} color="#fff" />
+                      <Ionicons name="close" size={16} color={Brand.color.surfaceContainerLowest} />
                     </View>
                   </TouchableOpacity>
                 ))}
@@ -312,10 +313,10 @@ export default function AgentInspectionScreen() {
           </View>
         )}
 
-        {(inspection.status === "INSPECTED" || inspection.status === "INSPECTION_FAILED") && (
+        {inspection.status === "INSPECTED" && (
           <View style={card}>
             <Text style={heading}>{STATUS_LABEL[inspection.status]}</Text>
-            <Text style={muted}>Approved by Zama. Your fee has been added to your earnings.</Text>
+            <Text style={muted}>Approved by Zama. Your N$50 fee has been added to your earnings.</Text>
             <TouchableOpacity onPress={() => router.push(`/inspection/${id}` as any)}>
               <Text style={{ marginTop: 10, fontWeight: "700", color: Brand.color.primary }}>View the report</Text>
             </TouchableOpacity>

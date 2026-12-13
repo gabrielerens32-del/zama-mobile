@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import InspectionSection from "../../components/InspectionSection";
+import MarketplaceNotice from "../../components/MarketplaceNotice";
 import { Brand } from "../../constants/brand";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
@@ -39,7 +40,7 @@ type Product = {
   sellerName?: string;
   status?: string;
   isSold?: boolean;
-  inspection?: { status?: string; inspectionId?: string };
+  inspection?: { status?: string; inspectionId?: string; minorIssues?: number; majorIssues?: number };
 };
 
 const MIN_NEGOTIATION_PERCENT = 0.5;
@@ -337,7 +338,7 @@ export default function ProductDetailsScreen() {
               backgroundColor: Brand.color.surfaceContainerLowest,
               alignItems: "center",
               justifyContent: "center",
-              shadowColor: "#000",
+              shadowColor: Brand.color.onSurface,
               shadowOpacity: 0.1,
               shadowRadius: 6,
             }}
@@ -358,7 +359,7 @@ export default function ProductDetailsScreen() {
                 backgroundColor: Brand.color.surfaceContainerLowest,
                 alignItems: "center",
                 justifyContent: "center",
-                shadowColor: "#000",
+                shadowColor: Brand.color.onSurface,
                 shadowOpacity: 0.1,
                 shadowRadius: 6,
               }}
@@ -437,6 +438,8 @@ export default function ProductDetailsScreen() {
             inspection={product.inspection}
           />
 
+          <MarketplaceNotice />
+
           <Text
             style={{
               marginTop: 16,
@@ -494,7 +497,7 @@ export default function ProductDetailsScreen() {
                   backgroundColor: Brand.color.surfaceContainerLowest,
                   borderRadius: Brand.radius.xxl,
                   padding: 16,
-                  shadowColor: "#000",
+                  shadowColor: Brand.color.onSurface,
                   shadowOpacity: 0.05,
                   shadowRadius: 8,
                 }}
@@ -555,7 +558,7 @@ export default function ProductDetailsScreen() {
                   backgroundColor: Brand.color.surfaceContainerLowest,
                   borderRadius: Brand.radius.xxl,
                   padding: 16,
-                  shadowColor: "#000",
+                  shadowColor: Brand.color.onSurface,
                   shadowOpacity: 0.05,
                   shadowRadius: 8,
                 }}

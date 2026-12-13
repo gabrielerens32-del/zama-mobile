@@ -7,6 +7,14 @@ export const ZAMA_ACCOUNT_DELETION_URL = "TODO: insert public account-deletion p
 export const ZAMA_EFFECTIVE_DATE = "TODO: insert effective date";
 export const ZAMA_LAST_UPDATED_DATE = "TODO: insert last updated date";
 
+// These documents have NOT yet been reviewed by a legal professional. The app
+// shows a notice on every document while this is false. Set it to true only
+// after a qualified lawyer has actually reviewed and signed off the documents.
+// Zama must not claim legal approval or compliance before then.
+export const LEGAL_REVIEW_COMPLETED = false;
+export const LEGAL_REVIEW_NOTICE =
+  "This document is awaiting professional legal review and may change before Zama launches. It is not legal advice.";
+
 export type LegalDocId =
   | "seller-declaration"
   | "prohibited-items"
@@ -890,6 +898,8 @@ The Seller is responsible for the product being offered and for complying with a
 
 A Listing does not constitute an endorsement by Zama of the Seller or the Product.
 
+The contract of sale for a Product is between the Buyer and the Seller. Buyers and Sellers are independent of each other and of Zama, and Zama acts only as a marketplace intermediary that connects them.
+
 Zama may review, remove, restrict or refuse Listings that violate these Terms, the Policies or applicable law.
 
 ## 6. Seller Responsibilities
@@ -970,24 +980,24 @@ A payment that has not been successfully confirmed may not be treated as a compl
 
 Zama currently supports the following payment methods for eligible Transactions:
 
-* **Cash**, paid directly by the Buyer to the Seller at handover. Zama does not hold or guarantee cash payments; and
+* **Cash**, paid directly by the Buyer to the Seller at handover. Zama does not hold or guarantee cash payments. A cash Transaction must still be recorded in Zama, and Zama calculates the commission that applies to it. The Seller owes that commission to Zama, as set out in the section on Fees and Commission; and
 * **EFT (bank transfer)**, paid by the Buyer into a Zama business bank account using the payment reference shown in the app. The Buyer may be asked to send proof of payment to Zama through WhatsApp. An EFT payment is only treated as received once Zama has confirmed the funds in its bank account, and Zama may delay or reject confirmation where a payment cannot be verified.
 
 Additional payment methods may be introduced over time.
 
-## 11. Escrow and Transaction Protection
+## 11. Escrow and Release of Payment
 
-Zama may use an escrow-based transaction process to protect the transaction between Buyer and Seller.
+Where a Buyer pays Zama by EFT, Zama holds the payment until the Buyer authorises its release to the Seller.
 
-Where escrow applies, funds may be held pending satisfaction of the conditions for Transaction Completion.
+**The Buyer authorises the release by giving the Seller their meetup QR code or PIN.** Buyers should inspect the Product before doing so. Zama does not release the Seller's money without the Buyer's explicit authorisation.
 
-The precise release conditions may depend on the type of Transaction.
+**No period of time, including any dispute or waiting period, ever causes a payment to be released automatically.** If the Buyer does not authorise the release, the payment stays held until the Transaction is cancelled, refunded or resolved under the Refund & Dispute Policy.
 
-For transactions using Zama's meetup verification system, completion may involve the Buyer's confirmation through the applicable Zama QR code, PIN or other verification mechanism.
+Once the Buyer has authorised the release, Zama credits the Seller's Zama wallet with the Seller's share, after deducting Zama's commission, and may then pay it out to the Seller.
 
-Once the applicable release conditions have been satisfied, Zama's system may authorize release of the applicable funds in accordance with the Transaction.
+Cash payments are not held by Zama.
 
-Users must not attempt to manipulate, bypass, falsify or interfere with the escrow or transaction-verification process.
+Users must not attempt to manipulate, bypass, falsify or interfere with the escrow or transaction-verification process, and must not ask or pressure another User to hand over a meetup code before that User is satisfied.
 
 ## 12. Delivery and Collection
 
@@ -1010,9 +1020,9 @@ Depending on the Transaction, this may include:
 * collection confirmation;
 * QR verification;
 * PIN verification;
-* Buyer confirmation;
-* expiry of an applicable dispute period; or
-* another completion method specified by Zama.
+* Buyer confirmation.
+
+For a Transaction in which the Buyer has paid Zama, the Buyer's authorisation is always required before the Seller is paid. A Transaction is never completed, and the Seller is never paid, merely because time has passed.
 
 Users must not falsely confirm receipt, delivery or completion.
 
@@ -1038,6 +1048,45 @@ Evidence may include:
 * timestamps;
 * transaction records; and
 * other relevant information.
+
+## 14A. Fees and Commission
+
+Zama charges the Seller a commission on a successful Transaction:
+
+* **15%** of the sale price on ordinary marketplace sales; and
+* **5%** of the sale price on food sales.
+
+For EFT payments, Zama deducts its commission before crediting the Seller's share. For cash Transactions, which Zama does not hold, the Seller owes the commission to Zama. Zama may recover it from the Seller's Zama balance, including from the proceeds of later sales, or from a payment made by the Seller.
+
+Commission rates and any other fees are shown in the app and may change. A change does not affect a Transaction that has already been agreed.
+
+Sellers must not avoid Zama's commission by completing a Transaction outside the platform.
+
+## 14B. Zama Inspections
+
+Inspections are optional. A Buyer may buy an item without requesting one.
+
+A Buyer may request an inspection of eligible items, currently devices and furniture, for **N$50**. The inspection fee is separate from the purchase price and from Zama's commission, and it includes the Agent's transport.
+
+An inspection is carried out by a Zama Agent, who records the item's condition by completing a checklist, writing their findings and taking photographs. Zama reviews the report before the INSPECTED badge appears on a Listing.
+
+**An inspection describes the actual condition of the item when the Agent saw it. There is no pass or fail result, and an inspection is not a guarantee of quality, authenticity or fitness for purpose.** The Buyer reads the report and decides whether they are comfortable buying. The Seller remains responsible for the accuracy of their Listing.
+
+Once approved, an inspection report can be viewed by other Buyers without paying another inspection fee.
+
+An inspection applies only to the Product as it was inspected. It stops being valid if the title, description, category or photographs of the Listing are changed. A change of price does not affect it. A new or relisted item needs a new inspection.
+
+**Refunds.** The fee for a completed inspection is non-refundable. If the Seller removes the item, or it is no longer available, before the inspection has taken place, the Buyer receives a full refund of the N$50.
+
+## 14C. Zama Agents
+
+Zama Agents are individuals approved and managed by Zama. Zama alone recruits, verifies and assigns Agents, and there is no public application process.
+
+Agents carry out inspections and may help Zama with other tasks that Zama assigns. An Agent acts for Zama, and not for the Buyer or the Seller. An Agent must record their findings honestly and must not inspect a Listing in which they are involved as a buyer or seller.
+
+An Agent receives N$50 for each inspection they complete, whatever condition the item is found to be in. If an inspected item later sells, the Agent receives 30% of Zama's marketplace commission on that sale. Agent commission is paid only once Zama has collected the relevant commission.
+
+Zama may suspend or remove an Agent at any time.
 
 ## 15. Prohibited Products and Activities
 
@@ -1185,7 +1234,7 @@ Users are responsible for their own actions, Listings, purchases, communications
 
 A Seller remains responsible for the legality, authenticity, condition and accuracy of the Products they list.
 
-A Buyer remains responsible for reviewing a Listing and the Transaction information before purchasing.
+A Buyer remains responsible for reviewing a Listing and the Transaction information before purchasing, and should inspect a Product before authorising the release of payment for it.
 
 Users should take reasonable precautions when meeting another User or receiving/delivering a Product.
 
@@ -1196,6 +1245,8 @@ Zama provides a technology platform connecting Buyers and Sellers.
 Except where Zama expressly acts as a seller, buyer, delivery provider or other contracting party for a particular service, Zama does not become the owner of Products merely because they are listed on the Platform.
 
 Zama does not guarantee that every User will complete a Transaction, that every Product will meet a Buyer's expectations, or that every Listing is accurate.
+
+Zama does not guarantee the quality of any Product. An inspection, a verification, a badge or a rating is information to help a User decide. It is not a guarantee.
 
 Zama may provide transaction protection and dispute-management mechanisms as described in the applicable Policies.
 

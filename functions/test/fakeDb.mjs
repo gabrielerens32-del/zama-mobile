@@ -26,8 +26,14 @@ export function createFakeDb() {
     exists: store.has(path),
     id,
     data: () => store.get(path),
-    ref: { path },
+    get ref() {
+      return refForPath(path);
+    },
   });
+  const refForPath = (path) => {
+    const slash = path.lastIndexOf("/");
+    return ref(path.slice(0, slash), path.slice(slash + 1));
+  };
   const ref = (collection, id) => {
     const path = `${collection}/${id}`;
     return {
@@ -35,6 +41,10 @@ export function createFakeDb() {
       path,
       get: async () => snapshotOf(path, id),
       // Direct (non-transactional) writes, with Firestore's failure behaviour.
+      set: async (data) => apply(path, data, false),
+      delete: async () => {
+        store.delete(path);
+      },
       create: async (data) => {
         if (store.has(path)) {
           const error = new Error(`Document already exists: ${path}`);
@@ -74,10 +84,16 @@ export function createFakeDb() {
   let counter = 0;
   return {
     seed: (path, data) => store.set(path, data),
+    remove: (path) => store.delete(path),
     read: (path) => store.get(path),
     entries: () => store.entries(),
     collection: (name) => ({
       doc: (id) => ref(name, id ?? `auto-${++counter}`),
+      add: async (data) => {
+        const created = ref(name, `auto-${++counter}`);
+        await created.create(data);
+        return created;
+      },
       ...queryFor(name),
     }),
     runTransaction: async (fn) => {

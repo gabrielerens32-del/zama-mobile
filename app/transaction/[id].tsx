@@ -19,6 +19,7 @@ import MeetupQrCode from "../../components/MeetupQrCode";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
 import { fetchMeetupCredentials, runTransactionAction } from "../../lib/transactionActions";
+import { Brand } from "../../constants/brand";
 
 type TransactionStatus =
   | "awaiting_seller_response"
@@ -499,6 +500,24 @@ export default function TransactionDetailsScreen() {
       return;
     }
 
+    // The buyer's code is what authorises the release of their payment, so they
+    // are told that plainly before one is created.
+    const isCash = transaction.paymentMethod === "cash";
+    const confirmed = await new Promise<boolean>((resolve) =>
+      Alert.alert(
+        "Before you generate your code",
+        isCash
+          ? "Only generate this when you are with the seller and have checked the item. Giving the code to the seller confirms the sale is complete. Do not share it until you are happy."
+          : "Only generate this when you are with the seller and have checked the item. Giving the code to the seller authorises Zama to release your payment to them. Zama cannot release it without your code, and nothing releases it automatically. Do not share it until you are happy.",
+        [
+          { text: "Not yet", style: "cancel", onPress: () => resolve(false) },
+          { text: "I have checked the item", onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) }
+      )
+    );
+    if (!confirmed) return;
+
     try {
       setMeetupLoading(true);
 
@@ -604,12 +623,12 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#f8fafc",
+          backgroundColor: Brand.color.surfaceContainerLow,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color={Brand.color.primary} />
       </View>
     );
   }
@@ -619,13 +638,13 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#f8fafc",
+          backgroundColor: Brand.color.surfaceContainerLow,
           alignItems: "center",
           justifyContent: "center",
           padding: 20,
         }}
       >
-        <Text style={{ color: "#64748b" }}>Transaction not found.</Text>
+        <Text style={{ color: Brand.color.onSurfaceVariant }}>Transaction not found.</Text>
       </View>
     );
   }
@@ -684,20 +703,20 @@ export default function TransactionDetailsScreen() {
       contentContainerStyle={{
         padding: 18,
         paddingBottom: 40,
-        backgroundColor: "#f8fafc",
+        backgroundColor: Brand.color.surfaceContainerLow,
       }}
     >
       <View
         style={{
-          backgroundColor: "#0f172a",
+          backgroundColor: Brand.color.onSurface,
           borderRadius: 20,
           padding: 20,
         }}
       >
-        <Text style={{ color: "#cbd5e1", fontSize: 13 }}>Transaction Status</Text>
+        <Text style={{ color: Brand.color.outlineVariant, fontSize: 13 }}>Transaction Status</Text>
         <Text
           style={{
-            color: "#fff",
+            color: Brand.color.surfaceContainerLowest,
             fontSize: 28,
             fontWeight: "800",
             marginTop: 8,
@@ -705,7 +724,7 @@ export default function TransactionDetailsScreen() {
         >
           {statusLabel}
         </Text>
-        <Text style={{ color: "#94a3b8", marginTop: 10, lineHeight: 20 }}>
+        <Text style={{ color: Brand.color.outline, marginTop: 10, lineHeight: 20 }}>
           Pay by Cash on pickup, or by EFT with proof sent via WhatsApp —
           both are real, working options today.
         </Text>
@@ -714,20 +733,20 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           marginTop: 18,
-          backgroundColor: "#fff",
+          backgroundColor: Brand.color.surfaceContainerLowest,
           borderRadius: 18,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#e5e7eb",
+          borderColor: Brand.color.outlineVariant,
         }}
       >
-        <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+        <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
           Product
         </Text>
-        <Text style={{ marginTop: 12, color: "#0f172a", fontSize: 16 }}>
+        <Text style={{ marginTop: 12, color: Brand.color.onSurface, fontSize: 16 }}>
           {transaction.productTitle}
         </Text>
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           {transaction.location || "-"}
         </Text>
       </View>
@@ -735,61 +754,61 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           marginTop: 18,
-          backgroundColor: "#fff",
+          backgroundColor: Brand.color.surfaceContainerLowest,
           borderRadius: 18,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#e5e7eb",
+          borderColor: Brand.color.outlineVariant,
         }}
       >
-        <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+        <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
           Deal Amounts
         </Text>
 
-        <Text style={{ marginTop: 12, color: "#64748b" }}>
+        <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>
           Listed Price:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             N$ {Number(transaction.listedPrice).toFixed(2)}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Buyer Offer:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.buyerOfferAmount !== null
               ? `N$ ${Number(transaction.buyerOfferAmount).toFixed(2)}`
               : "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Counter Offer:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.counterOfferAmount !== null
               ? `N$ ${Number(transaction.counterOfferAmount).toFixed(2)}`
               : "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Accepted Amount:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.acceptedAmount !== null
               ? `N$ ${Number(transaction.acceptedAmount).toFixed(2)}`
               : "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Current Amount:{" "}
-          <Text style={{ color: "#2563eb", fontWeight: "800" }}>
+          <Text style={{ color: Brand.color.primary, fontWeight: "800" }}>
             N$ {Number(transaction.currentAmount).toFixed(2)}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Amount Due:{" "}
-          <Text style={{ color: "#16a34a", fontWeight: "800" }}>
+          <Text style={{ color: Brand.color.success, fontWeight: "800" }}>
             N$ {Number(amountDue).toFixed(2)}
           </Text>
         </Text>
@@ -798,65 +817,65 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           marginTop: 18,
-          backgroundColor: "#fff",
+          backgroundColor: Brand.color.surfaceContainerLowest,
           borderRadius: 18,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#e5e7eb",
+          borderColor: Brand.color.outlineVariant,
         }}
       >
-        <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+        <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
           Secure Flow
         </Text>
 
-        <Text style={{ marginTop: 12, color: "#64748b" }}>
+        <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>
           Payment:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.paymentStatus}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Escrow:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.escrowStatus === "not_applicable"
               ? "n/a (cash)"
               : transaction.escrowStatus}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Meetup:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.meetupStatus}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Payment Method:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.paymentMethod || "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Delivery Method:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.deliveryMethod || "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Reference:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.paymentReference || "-"}
           </Text>
         </Text>
 
         {transaction.devPaymentNote ? (
-          <Text style={{ marginTop: 8, color: "#64748b" }}>
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
             Note:{" "}
-            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
               {transaction.devPaymentNote}
             </Text>
           </Text>
@@ -867,14 +886,14 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Seller Actions
           </Text>
 
@@ -885,13 +904,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#16a34a",
+              backgroundColor: Brand.color.success,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Accept Offer
             </Text>
           </TouchableOpacity>
@@ -903,18 +922,18 @@ export default function TransactionDetailsScreen() {
               marginTop: 12,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#dc2626",
+              backgroundColor: Brand.color.error,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Reject Offer
             </Text>
           </TouchableOpacity>
 
-          <Text style={{ marginTop: 18, color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ marginTop: 18, color: Brand.color.onSurface, fontWeight: "700" }}>
             Or send a counter-offer
           </Text>
 
@@ -926,16 +945,16 @@ export default function TransactionDetailsScreen() {
             style={{
               marginTop: 12,
               borderWidth: 1,
-              borderColor: "#cbd5e1",
+              borderColor: Brand.color.outlineVariant,
               borderRadius: 14,
               paddingHorizontal: 14,
               height: 52,
-              color: "#0f172a",
-              backgroundColor: "#fff",
+              color: Brand.color.onSurface,
+              backgroundColor: Brand.color.surfaceContainerLowest,
             }}
           />
 
-          <Text style={{ marginTop: 8, color: "#94a3b8", fontSize: 12 }}>
+          <Text style={{ marginTop: 8, color: Brand.color.outline, fontSize: 12 }}>
             Lowest allowed counter for now: N$ {getMinimumCounter().toFixed(2)}
           </Text>
 
@@ -946,13 +965,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 14,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#2563eb",
+              backgroundColor: Brand.color.primary,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Send Counter-Offer
             </Text>
           </TouchableOpacity>
@@ -963,14 +982,14 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Buyer Actions
           </Text>
 
@@ -981,13 +1000,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#16a34a",
+              backgroundColor: Brand.color.success,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Accept Counter-Offer
             </Text>
           </TouchableOpacity>
@@ -999,13 +1018,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 12,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#dc2626",
+              backgroundColor: Brand.color.error,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Reject Counter-Offer
             </Text>
           </TouchableOpacity>
@@ -1016,14 +1035,14 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Choose Payment Method
           </Text>
 
@@ -1036,9 +1055,9 @@ export default function TransactionDetailsScreen() {
                 borderRadius: 14,
                 borderWidth: 2,
                 borderColor:
-                  selectedPaymentMethod === "cash" ? "#0f172a" : "#e5e7eb",
+                  selectedPaymentMethod === "cash" ? Brand.color.onSurface : Brand.color.outlineVariant,
                 backgroundColor:
-                  selectedPaymentMethod === "cash" ? "#0f172a" : "#fff",
+                  selectedPaymentMethod === "cash" ? Brand.color.onSurface : Brand.color.surfaceContainerLowest,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -1046,7 +1065,7 @@ export default function TransactionDetailsScreen() {
               <Text
                 style={{
                   fontWeight: "700",
-                  color: selectedPaymentMethod === "cash" ? "#fff" : "#0f172a",
+                  color: selectedPaymentMethod === "cash" ? Brand.color.surfaceContainerLowest : Brand.color.onSurface,
                 }}
               >
                 Cash
@@ -1061,9 +1080,9 @@ export default function TransactionDetailsScreen() {
                 borderRadius: 14,
                 borderWidth: 2,
                 borderColor:
-                  selectedPaymentMethod === "eft" ? "#0f172a" : "#e5e7eb",
+                  selectedPaymentMethod === "eft" ? Brand.color.onSurface : Brand.color.outlineVariant,
                 backgroundColor:
-                  selectedPaymentMethod === "eft" ? "#0f172a" : "#fff",
+                  selectedPaymentMethod === "eft" ? Brand.color.onSurface : Brand.color.surfaceContainerLowest,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -1071,7 +1090,7 @@ export default function TransactionDetailsScreen() {
               <Text
                 style={{
                   fontWeight: "700",
-                  color: selectedPaymentMethod === "eft" ? "#fff" : "#0f172a",
+                  color: selectedPaymentMethod === "eft" ? Brand.color.surfaceContainerLowest : Brand.color.onSurface,
                 }}
               >
                 EFT (Bank Transfer)
@@ -1083,12 +1102,12 @@ export default function TransactionDetailsScreen() {
             <View
               style={{
                 marginTop: 16,
-                backgroundColor: "#f8fafc",
+                backgroundColor: Brand.color.surfaceContainerLow,
                 borderRadius: 14,
                 padding: 14,
               }}
             >
-              <Text style={{ fontWeight: "700", color: "#0f172a", marginBottom: 8 }}>
+              <Text style={{ fontWeight: "700", color: Brand.color.onSurface, marginBottom: 8 }}>
                 Pay N$ {Number(amountDue).toFixed(2)} to one of these accounts:
               </Text>
 
@@ -1096,30 +1115,30 @@ export default function TransactionDetailsScreen() {
                 <View
                   key={account.bankName}
                   style={{
-                    backgroundColor: "#fff",
+                    backgroundColor: Brand.color.surfaceContainerLowest,
                     borderRadius: 12,
                     padding: 12,
                     marginBottom: 10,
                     borderWidth: 1,
-                    borderColor: "#e5e7eb",
+                    borderColor: Brand.color.outlineVariant,
                   }}
                 >
-                  <Text style={{ fontWeight: "800", color: "#0f172a" }}>
+                  <Text style={{ fontWeight: "800", color: Brand.color.onSurface }}>
                     {account.bankName}
                   </Text>
-                  <Text style={{ marginTop: 4, color: "#64748b" }}>
+                  <Text style={{ marginTop: 4, color: Brand.color.onSurfaceVariant }}>
                     Account Holder: {account.accountHolder}
                   </Text>
-                  <Text style={{ marginTop: 2, color: "#64748b" }}>
+                  <Text style={{ marginTop: 2, color: Brand.color.onSurfaceVariant }}>
                     Account Number: {account.accountNumber}
                   </Text>
-                  <Text style={{ marginTop: 2, color: "#64748b" }}>
+                  <Text style={{ marginTop: 2, color: Brand.color.onSurfaceVariant }}>
                     Branch Code: {account.branchCode}
                   </Text>
                 </View>
               ))}
 
-              <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+              <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
                 Use this as your payment reference:
               </Text>
               <Text
@@ -1127,7 +1146,7 @@ export default function TransactionDetailsScreen() {
                   marginTop: 4,
                   fontSize: 18,
                   fontWeight: "900",
-                  color: "#2563eb",
+                  color: Brand.color.primary,
                 }}
               >
                 {paymentReference}
@@ -1139,21 +1158,21 @@ export default function TransactionDetailsScreen() {
                   marginTop: 14,
                   height: 52,
                   borderRadius: 14,
-                  backgroundColor: "#16a34a",
+                  backgroundColor: Brand.color.success,
                   alignItems: "center",
                   justifyContent: "center",
                   flexDirection: "row",
                   gap: 8,
                 }}
               >
-                <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+                <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
                   {whatsappOpened
                     ? "WhatsApp Opened ✓ — Send Again"
                     : "Already Paid? Send Proof via WhatsApp"}
                 </Text>
               </TouchableOpacity>
 
-              <Text style={{ marginTop: 10, color: "#94a3b8", fontSize: 12, lineHeight: 17 }}>
+              <Text style={{ marginTop: 10, color: Brand.color.outline, fontSize: 12, lineHeight: 17 }}>
                 This opens WhatsApp with your reference pre-filled. Attach a
                 screenshot of your payment there, then come back and tap
                 Confirm below.
@@ -1161,7 +1180,7 @@ export default function TransactionDetailsScreen() {
             </View>
           )}
 
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a", marginTop: 20 }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface, marginTop: 20 }}>
             Choose Delivery Method
           </Text>
 
@@ -1174,9 +1193,9 @@ export default function TransactionDetailsScreen() {
                 borderRadius: 14,
                 borderWidth: 2,
                 borderColor:
-                  selectedDeliveryMethod === "pickup" ? "#0f172a" : "#e5e7eb",
+                  selectedDeliveryMethod === "pickup" ? Brand.color.onSurface : Brand.color.outlineVariant,
                 backgroundColor:
-                  selectedDeliveryMethod === "pickup" ? "#0f172a" : "#fff",
+                  selectedDeliveryMethod === "pickup" ? Brand.color.onSurface : Brand.color.surfaceContainerLowest,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -1184,7 +1203,7 @@ export default function TransactionDetailsScreen() {
               <Text
                 style={{
                   fontWeight: "700",
-                  color: selectedDeliveryMethod === "pickup" ? "#fff" : "#0f172a",
+                  color: selectedDeliveryMethod === "pickup" ? Brand.color.surfaceContainerLowest : Brand.color.onSurface,
                 }}
               >
                 In-Person Pickup
@@ -1203,13 +1222,13 @@ export default function TransactionDetailsScreen() {
                 height: 56,
                 borderRadius: 14,
                 borderWidth: 2,
-                borderColor: "#e5e7eb",
-                backgroundColor: "#f3f4f6",
+                borderColor: Brand.color.outlineVariant,
+                backgroundColor: Brand.color.surfaceContainerLow,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Text style={{ fontWeight: "700", color: "#9ca3af" }}>
+              <Text style={{ fontWeight: "700", color: Brand.color.outline }}>
                 Delivery (Coming Soon)
               </Text>
             </TouchableOpacity>
@@ -1222,12 +1241,12 @@ export default function TransactionDetailsScreen() {
             style={{
               marginTop: 16,
               borderWidth: 1,
-              borderColor: "#cbd5e1",
+              borderColor: Brand.color.outlineVariant,
               borderRadius: 14,
               paddingHorizontal: 14,
               height: 52,
-              color: "#0f172a",
-              backgroundColor: "#fff",
+              color: Brand.color.onSurface,
+              backgroundColor: Brand.color.surfaceContainerLowest,
             }}
           />
 
@@ -1238,13 +1257,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 52,
               borderRadius: 14,
-              backgroundColor: "#0f172a",
+              backgroundColor: Brand.color.onSurface,
               alignItems: "center",
               justifyContent: "center",
               opacity: paymentLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 16 }}>
               {paymentLoading ? "Confirming..." : "Confirm Payment"}
             </Text>
           </TouchableOpacity>
@@ -1255,18 +1274,18 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Seller Payment Review
           </Text>
 
-          <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
             Buyer has confirmed cash payment. Confirm it once received to continue to meetup.
           </Text>
 
@@ -1277,13 +1296,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#16a34a",
+              backgroundColor: Brand.color.success,
               alignItems: "center",
               justifyContent: "center",
               opacity: paymentLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Confirm Payment
             </Text>
           </TouchableOpacity>
@@ -1295,13 +1314,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 12,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#dc2626",
+              backgroundColor: Brand.color.error,
               alignItems: "center",
               justifyContent: "center",
               opacity: paymentLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Reject Payment
             </Text>
           </TouchableOpacity>
@@ -1312,17 +1331,17 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fffbeb",
+            backgroundColor: Brand.color.warningContainer,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#fde68a",
+            borderColor: Brand.color.warningContainer,
           }}
         >
-          <Text style={{ fontSize: 16, fontWeight: "700", color: "#92400e" }}>
+          <Text style={{ fontSize: 16, fontWeight: "700", color: Brand.color.onWarningContainer }}>
             Waiting for Zama to confirm this EFT payment
           </Text>
-          <Text style={{ marginTop: 8, color: "#92400e", lineHeight: 20 }}>
+          <Text style={{ marginTop: 8, color: Brand.color.onWarningContainer, lineHeight: 20 }}>
             Zama checks the bank account and will confirm shortly. Neither
             the buyer nor the seller needs to do anything else right now.
           </Text>
@@ -1338,13 +1357,13 @@ export default function TransactionDetailsScreen() {
             height: 48,
             borderRadius: 14,
             borderWidth: 1,
-            borderColor: "#dc2626",
+            borderColor: Brand.color.error,
             alignItems: "center",
             justifyContent: "center",
             opacity: actionLoading ? 0.6 : 1,
           }}
         >
-          <Text style={{ color: "#dc2626", fontWeight: "700" }}>Cancel purchase</Text>
+          <Text style={{ color: Brand.color.error, fontWeight: "700" }}>Cancel purchase</Text>
         </TouchableOpacity>
       )}
 
@@ -1352,18 +1371,18 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Meetup Handover
           </Text>
 
-          <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
             Generate your meetup code only when you are with the seller and happy with the item. You will give the code to the seller, which completes the deal.
           </Text>
 
@@ -1374,13 +1393,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 52,
               borderRadius: 14,
-              backgroundColor: "#7c3aed",
+              backgroundColor: Brand.color.primary,
               alignItems: "center",
               justifyContent: "center",
               opacity: meetupLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 16 }}>
               {meetupLoading ? "Generating..." : "Generate Meetup Code"}
             </Text>
           </TouchableOpacity>
@@ -1391,31 +1410,32 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Your Meetup Code
           </Text>
 
-          <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
-            Give this code to the seller only when you are happy with the item.
-            Do not share it before.
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
+            {transaction.paymentMethod === "cash"
+              ? "Give this code to the seller only when you are happy with the item. It confirms the sale is complete."
+              : "Give this code to the seller only when you are happy with the item. Giving it authorises Zama to release your payment to the seller. Do not share it before."}
           </Text>
 
           <View style={{ marginTop: 14 }}>
             {meetupCredentials?.qrCodeValue ? (
               <MeetupQrCode value={meetupCredentials.qrCodeValue} />
             ) : (
-              <Text style={{ textAlign: "center", color: "#64748b" }}>Loading code...</Text>
+              <Text style={{ textAlign: "center", color: Brand.color.onSurfaceVariant }}>Loading code...</Text>
             )}
           </View>
 
-          <Text style={{ marginTop: 14, color: "#64748b", textAlign: "center" }}>
+          <Text style={{ marginTop: 14, color: Brand.color.onSurfaceVariant, textAlign: "center" }}>
             Or tell the seller this PIN
           </Text>
 
@@ -1426,15 +1446,15 @@ export default function TransactionDetailsScreen() {
               fontWeight: "800",
               letterSpacing: 8,
               textAlign: "center",
-              color: "#0f172a",
+              color: Brand.color.onSurface,
             }}
           >
             {meetupCredentials?.meetupPin || "----"}
           </Text>
 
-          <Text style={{ marginTop: 14, color: "#64748b" }}>
+          <Text style={{ marginTop: 14, color: Brand.color.onSurfaceVariant }}>
             Expires At:{" "}
-            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
               {transaction.qrExpiresAt
                 ? new Date(transaction.qrExpiresAt).toLocaleString()
                 : "-"}
@@ -1448,18 +1468,18 @@ export default function TransactionDetailsScreen() {
           <View
             style={{
               marginTop: 18,
-              backgroundColor: "#fff",
+              backgroundColor: Brand.color.surfaceContainerLowest,
               borderRadius: 18,
               padding: 16,
               borderWidth: 1,
-              borderColor: "#e5e7eb",
+              borderColor: Brand.color.outlineVariant,
             }}
           >
-            <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+            <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
               Scan the Buyer's Code
             </Text>
 
-            <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+            <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
               Scan the QR code on the buyer's phone to complete the transaction. Only ask for it once you have handed over the item.
             </Text>
 
@@ -1469,12 +1489,12 @@ export default function TransactionDetailsScreen() {
                 marginTop: 16,
                 height: 52,
                 borderRadius: 14,
-                backgroundColor: "#2563eb",
+                backgroundColor: Brand.color.primary,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+              <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 16 }}>
                 Open QR Scanner
               </Text>
             </TouchableOpacity>
@@ -1483,18 +1503,18 @@ export default function TransactionDetailsScreen() {
           <View
             style={{
               marginTop: 18,
-              backgroundColor: "#fff",
+              backgroundColor: Brand.color.surfaceContainerLowest,
               borderRadius: 18,
               padding: 16,
               borderWidth: 1,
-              borderColor: "#e5e7eb",
+              borderColor: Brand.color.outlineVariant,
             }}
           >
-            <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+            <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
               Enter the Buyer's PIN
             </Text>
 
-            <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+            <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
               If scanning fails, type the buyer's 4-digit PIN below.
             </Text>
 
@@ -1505,12 +1525,12 @@ export default function TransactionDetailsScreen() {
               style={{
                 marginTop: 14,
                 borderWidth: 1,
-                borderColor: "#cbd5e1",
+                borderColor: Brand.color.outlineVariant,
                 borderRadius: 14,
                 paddingHorizontal: 14,
                 height: 52,
-                color: "#0f172a",
-                backgroundColor: "#fff",
+                color: Brand.color.onSurface,
+                backgroundColor: Brand.color.surfaceContainerLowest,
               }}
             />
 
@@ -1521,13 +1541,13 @@ export default function TransactionDetailsScreen() {
                 marginTop: 16,
                 height: 52,
                 borderRadius: 14,
-                backgroundColor: "#16a34a",
+                backgroundColor: Brand.color.success,
                 alignItems: "center",
                 justifyContent: "center",
                 opacity: meetupLoading ? 0.7 : 1,
               }}
             >
-              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+              <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 16 }}>
                 {meetupLoading ? "Completing..." : "Complete Transaction"}
               </Text>
             </TouchableOpacity>
@@ -1539,14 +1559,14 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Buyer Control
           </Text>
 
@@ -1557,13 +1577,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#dc2626",
+              backgroundColor: Brand.color.error,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Cancel Purchase Request
             </Text>
           </TouchableOpacity>

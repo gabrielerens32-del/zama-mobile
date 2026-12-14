@@ -22,15 +22,13 @@ on:
       - "tests/**"
       - ".github/workflows/functions-build.yml"
 
-# Read-only by default. Only jobs that commit lockfile updates get write access.
+# CI is read-only: dependency lockfiles must be updated and committed by developers.
 permissions:
   contents: read
 
 jobs:
   build-functions:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -44,11 +42,7 @@ jobs:
           cache: npm
           cache-dependency-path: functions/package-lock.json
 
-      - name: Resolve patched Functions dependency versions
-        run: npm install --package-lock-only --ignore-scripts
-        working-directory: functions
-
-      - name: Install Functions dependencies from the updated lockfile
+      - name: Install Functions dependencies
         run: npm ci
         working-directory: functions
 
@@ -64,29 +58,20 @@ jobs:
         run: npm test
         working-directory: functions
 
-      - name: Commit the verified Functions lockfile
-        if: success()
-        run: |
-          if git diff --quiet -- functions/package-lock.json; then
-            echo "Functions lockfile is already current."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add functions/package-lock.json
-          git commit -m "chore: lock patched Functions dependencies"
-          git push origin HEAD:${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}
-
   test-firestore-rules:
     needs: build-functions
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
           ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -94,31 +79,11 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Resolve patched dependency overrides
-        run: npm install --package-lock-only --ignore-scripts
-
       - name: Install app and rules-test dependencies
         run: npm ci
 
-      - name: Apply compatible dependency security updates
-        run: |
-          npm audit fix || echo "Some advisories require targeted dependency updates; continuing to run tests against the safe updates already applied."
-
       - name: Run Firestore Emulator security tests
         run: npm run test:rules
-
-      - name: Commit compatible lockfile updates to this security branch
-        if: success()
-        run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "No compatible lockfile updates were needed."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "chore: apply compatible dependency security updates"
-          git push origin HEAD:${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}
 
       - name: Audit app production dependencies
         if: always()

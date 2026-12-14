@@ -39,5 +39,10 @@
     "@types/react": "~19.2.10",
     "typescript": "~6.0.3",
     "@firebase/rules-unit-testing": "^5.0.2"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.13.7",
+    "decode-uri-component": "0.5.1",
+    "minimatch": "11.0.1"
   }
 }

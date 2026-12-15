@@ -72,7 +72,7 @@ const defaultLookup: UserLookup = (uid) => getAuth().getUser(uid).catch(() => nu
 
 export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defaultLookup) {
   const placeFoodOrder = onCall(async (request) => {
-    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to place an order.");
     }
     const buyerId = request.auth.uid;
@@ -148,7 +148,7 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
   });
 
   const updateFoodOrderStatus = onCall(async (request) => {
-    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to continue.");
     }
     const uid = request.auth.uid;
@@ -241,7 +241,7 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
   });
 
   const submitFoodReview = onCall(async (request) => {
-    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to leave a review.");
     }
     const uid = request.auth.uid;

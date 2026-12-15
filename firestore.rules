@@ -3,16 +3,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Any Firebase session (including anonymous guests) may read public
-    // marketplace listings. Registered accounts are required for private
-    // data and all user-owned or money-related operations.
-    function hasFirebaseSession() {
-      return request.auth != null;
-    }
-
+    // All marketplace access requires a registered Firebase account.
     function isSignedIn() {
-      return hasFirebaseSession()
-        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
+      return request.auth != null;
     }
 
     function isOwner(uid) {
@@ -47,7 +40,7 @@ service cloud.firestore {
 
     // ---- products (general marketplace listings) ----
     match /products/{productId} {
-      allow read: if hasFirebaseSession();
+      allow read: if isSignedIn();
       // reservedTransactionId is set by Cloud Functions while a buyer has an
       // open paid transaction on this listing. While it is set, the seller
       // cannot edit or delete the listing, and cannot set or clear it.
@@ -128,7 +121,7 @@ service cloud.firestore {
     // Function. Stock is changed only by placeFoodOrder and
     // updateFoodOrderStatus. Sellers keep control of their own listing.
     match /foods/{foodId} {
-      allow read: if hasFirebaseSession();
+      allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.sellerId == request.auth.uid
         && request.resource.data.get('reviews', 0) == 0

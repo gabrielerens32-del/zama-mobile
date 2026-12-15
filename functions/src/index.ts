@@ -138,6 +138,7 @@ const corsHandler = cors({ origin: true });
 const twilioAccountSid = defineSecret("TWILIO_ACCOUNT_SID");
 const twilioAuthToken = defineSecret("TWILIO_AUTH_TOKEN");
 const twilioPhoneNumber = defineSecret("TWILIO_PHONE_NUMBER");
+const developerAccessCode = defineSecret("DEVELOPER_ACCESS_CODE");
 
 const OTP_TTL_MS = 5 * 60 * 1000; // code expires 5 minutes after it's sent
 const OTP_RESEND_COOLDOWN_MS = 45 * 1000; // must wait 45s between sends to the same number
@@ -518,3 +519,28 @@ export const deleteAccount = onCall(async (request) => {
 
   return { success: true };
 });
+
+// Developer Mode: creates a persistent, dedicated Firebase account after
+// the developer supplies the server-side access code.
+export const activateDeveloperMode = onCall(
+  { secrets: [developerAccessCode] },
+  async (request) => {
+    const supplied = typeof request.data?.accessCode === "string" ? request.data.accessCode : "";
+    const expected = developerAccessCode.value();
+    if (!expected || supplied.length !== expected.length ||
+        !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+      throw new HttpsError("permission-denied", "Developer access code is invalid.");
+    }
+    const uid = "zama-developer-account";
+    const authAdmin = getAuth();
+    try { await authAdmin.getUser(uid); }
+    catch { await authAdmin.createUser({ uid, displayName: "Zama Developer" }); }
+    await authAdmin.setCustomUserClaims(uid, { developer: true, admin: true });
+    await db.collection("users").doc(uid).set({
+      fullName: "Zama Developer", isAdmin: true, verified: true,
+      developerAccount: true, updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    const token = await authAdmin.createCustomToken(uid, { developer: true, admin: true });
+    return { token };
+  }
+);

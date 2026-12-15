@@ -22,7 +22,7 @@ function requireText(value: unknown, field: string, max: number): string {
 
 export function createWalletAdmin(db: Firestore) {
   const manageWallet = onCall(async (request) => {
-    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to continue.");
     }
     const uid = request.auth.uid;

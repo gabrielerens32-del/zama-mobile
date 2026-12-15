@@ -117,7 +117,7 @@ export default function TransactionsScreen() {
   const [viewMode, setViewMode] = useState<"all" | "buying" | "selling">("all");
 
   useEffect(() => {
-    if (!user || user.isAnonymous) {
+    if (!user) {
       setTransactions([]);
       setLoading(false);
       return;
@@ -420,7 +420,7 @@ export default function TransactionsScreen() {
     );
   }
 
-  if (user?.isAnonymous) {
+  if (false) {
     return (
       <View style={{ flex: 1, backgroundColor: Brand.color.background, padding: 22, justifyContent: "center" }}>
         <View style={{ backgroundColor: Brand.color.surfaceContainerLowest, padding: 22, borderRadius: 22, borderWidth: 1, borderColor: Brand.color.outlineVariant }}>

@@ -121,7 +121,7 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
   // ---------------- agents (admin only) ----------------
 
   const manageAgent = onCall(async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "Please sign in to continue.");
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") throw new HttpsError("unauthenticated", "Please sign in to continue.");
     const uid = request.auth.uid;
     if (!(await isAdminUser(db, uid))) {
       throw new HttpsError("permission-denied", "Only a Zama administrator can manage agents.");
@@ -209,7 +209,7 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
   // ---------------- inspections ----------------
 
   const manageInspection = onCall(async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "Please sign in to continue.");
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") throw new HttpsError("unauthenticated", "Please sign in to continue.");
     const uid = request.auth.uid;
     const action = request.data?.action;
 

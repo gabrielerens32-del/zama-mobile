@@ -30,7 +30,8 @@ const card = {
 // otherwise a way for a buyer to request one (devices and furniture only).
 export default function InspectionSection({ productId, category, sellerId, isSold, inspection }: Props) {
   const router = useRouter();
-  const uid = auth.currentUser?.uid;
+  const currentUser = auth.currentUser;
+  const uid = currentUser && !currentUser.isAnonymous ? currentUser.uid : null;
 
   const [myOpenId, setMyOpenId] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
@@ -65,7 +66,18 @@ export default function InspectionSection({ productId, category, sellerId, isSol
           A Zama Agent looked at this item in person. Reading the report is free. {INSPECTION_DISCLAIMER}
         </Text>
         {inspection?.inspectionId ? (
-          <TouchableOpacity onPress={() => router.push(`/inspection/${inspection.inspectionId}` as any)}>
+          <TouchableOpacity
+            onPress={() => {
+              if (!auth.currentUser || auth.currentUser.isAnonymous) {
+                Alert.alert("Account required", "Sign in to view the full inspection report.", [
+                  { text: "Not now", style: "cancel" },
+                  { text: "Sign in", onPress: () => router.push("/auth/login") },
+                ]);
+                return;
+              }
+              router.push(`/inspection/${inspection.inspectionId}` as any);
+            }}
+          >
             <Text style={{ marginTop: 10, fontWeight: "700", color: Brand.color.primary }}>View inspection report</Text>
           </TouchableOpacity>
         ) : null}

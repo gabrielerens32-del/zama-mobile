@@ -45,7 +45,8 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     const loadProfile = async () => {
-      if (!user) {
+      if (!user || user.isAnonymous) {
+        setProfile(null);
         setLoading(false);
         return;
       }
@@ -172,6 +173,31 @@ export default function ProfileScreen() {
       <View style={[styles.container, styles.centered]}>
         <ActivityIndicator size="large" color={Brand.color.primary} />
       </View>
+    );
+  }
+
+  if (user?.isAnonymous) {
+    return (
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 60 }}>
+        <Text style={styles.title}>Your Zama Profile</Text>
+        <View style={styles.card}>
+          <View style={{ alignItems: "center" }}>
+            <View style={[styles.avatar, styles.avatarPlaceholder]}>
+              <Ionicons name="person-outline" size={36} color={Brand.color.onSurfaceVariant} />
+            </View>
+            <Text style={styles.name}>Browsing as a guest</Text>
+            <Text style={[styles.subtle, { textAlign: "center", marginTop: 8 }]}>
+              You can explore listings without an account. Sign in with your Namibian phone number to sell, make offers, manage transactions and use your profile.
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => router.push("/auth/login")}
+          >
+            <Text style={styles.primaryButtonText}>Sign in or create account</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
     );
   }
 

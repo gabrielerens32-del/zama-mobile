@@ -1,4 +1,4 @@
-import { onAuthStateChanged, signOut, User } from "firebase/auth";
+import { onAuthStateChanged, signInAnonymously, signOut, User } from "firebase/auth";
 import { unregisterPushNotifications } from "../lib/pushNotifications";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { auth } from "../lib/firebase";
@@ -22,12 +22,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setLoading(false);
+    let mounted = true;
+
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      if (currentUser) {
+        setUser(currentUser);
+        setLoading(false);
+        return;
+      }
+
+      // Temporary guest mode: persisted Firebase anonymous auth enables
+      // public marketplace reads; Firestore rules restrict guest writes.
+      try {
+        await signInAnonymously(auth);
+      } catch (error) {
+        console.error("Could not start Zama guest session:", error);
+        if (mounted) {
+          setUser(null);
+          setLoading(false);
+        }
+      }
     });
 
-    return unsubscribe;
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
   }, []);
 
   const logout = async () => {

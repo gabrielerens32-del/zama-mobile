@@ -118,8 +118,11 @@ export default function ProductDetailsScreen() {
     mode: "buy_now" | "offer";
     amount: number;
   }) => {
-    if (!user) {
-      Alert.alert("Login required", "Please log in first.");
+    if (!user || user.isAnonymous) {
+      Alert.alert("Account required", "Sign in or create an account to buy or make an offer.", [
+        { text: "Not now", style: "cancel" },
+        { text: "Sign in", onPress: () => router.push("/auth/login") },
+      ]);
       return;
     }
 
@@ -213,8 +216,11 @@ export default function ProductDetailsScreen() {
   };
 
   const openReportModal = () => {
-    if (!user) {
-      Alert.alert("Login required", "Please log in to report a listing.");
+    if (!user || user.isAnonymous) {
+      Alert.alert("Account required", "Sign in or create an account to report a listing.", [
+        { text: "Not now", style: "cancel" },
+        { text: "Sign in", onPress: () => router.push("/auth/login") },
+      ]);
       return;
     }
     setSelectedReason(null);

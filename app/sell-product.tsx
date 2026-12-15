@@ -212,8 +212,11 @@ export default function SellProduct() {
   };
 
   const validateForm = () => {
-    if (!user) {
-      Alert.alert("Login required", "Please log in before publishing a product.");
+    if (!user || user.isAnonymous) {
+      Alert.alert("Account required", "Sign in or create an account before publishing a product.", [
+        { text: "Not now", style: "cancel" },
+        { text: "Sign in", onPress: () => router.push("/auth/login") },
+      ]);
       return false;
     }
 

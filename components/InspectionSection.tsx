@@ -30,7 +30,8 @@ const card = {
 // otherwise a way for a buyer to request one (devices and furniture only).
 export default function InspectionSection({ productId, category, sellerId, isSold, inspection }: Props) {
   const router = useRouter();
-  const uid = auth.currentUser?.uid;
+  const currentUser = auth.currentUser;
+  const uid = currentUser && !currentUser.isAnonymous ? currentUser.uid : null;
 
   const [myOpenId, setMyOpenId] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);

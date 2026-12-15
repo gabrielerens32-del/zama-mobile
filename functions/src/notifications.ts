@@ -107,7 +107,7 @@ export function createPushTokens(db: Firestore) {
   const tokenRef = (token: string) => db.collection("pushTokens").doc(crypto.createHash("sha256").update(token).digest("hex").slice(0, 40));
 
   const registerPushToken = onCall(async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "Please sign in to continue.");
+    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") throw new HttpsError("unauthenticated", "Please sign in to continue.");
     const token = typeof request.data?.token === "string" ? request.data.token.trim() : "";
     const platform = request.data?.platform;
     if (!TOKEN_PATTERN.test(token)) throw new HttpsError("invalid-argument", "That is not a valid push token.");
@@ -120,7 +120,7 @@ export function createPushTokens(db: Firestore) {
   });
 
   const unregisterPushToken = onCall(async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "Please sign in to continue.");
+    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") throw new HttpsError("unauthenticated", "Please sign in to continue.");
     const token = typeof request.data?.token === "string" ? request.data.token.trim() : "";
     if (!token) throw new HttpsError("invalid-argument", "A token is required.");
     const snap = await tokenRef(token).get();

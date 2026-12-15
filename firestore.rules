@@ -3,8 +3,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isSignedIn() {
+    // Anonymous Firebase sessions may browse public marketplace listings.
+    // They are not treated as signed-in accounts for private data or writes.
+    function hasFirebaseSession() {
       return request.auth != null;
+    }
+
+    function isSignedIn() {
+      return hasFirebaseSession()
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
     }
 
     function isOwner(uid) {
@@ -39,7 +46,7 @@ service cloud.firestore {
 
     // ---- products (general marketplace listings) ----
     match /products/{productId} {
-      allow read: if isSignedIn();
+      allow read: if hasFirebaseSession();
       allow create: if isSignedIn()
         && request.resource.data.sellerId == request.auth.uid
         && !('sellerPhone' in request.resource.data);
@@ -48,7 +55,7 @@ service cloud.firestore {
 
     // ---- foods (fresh food listings) ----
     match /foods/{foodId} {
-      allow read: if isSignedIn();
+      allow read: if hasFirebaseSession();
       allow create: if isSignedIn()
         && request.resource.data.sellerId == request.auth.uid;
       allow update: if isOwner(resource.data.sellerId)
@@ -98,8 +105,8 @@ service cloud.firestore {
 
       // Buyer/seller can update as part of the normal negotiation/cash flow,
       // with deal terms locked. Admin may ALSO update — but only the
-      // payment-review fields, for confirming/rejecting an EFT payment —
-      // never the deal terms either.
+      // payment-review fields, for confirming/rejecting an EFT payment — never
+      // the deal terms either.
       allow update: if isSignedIn()
         && (
           (

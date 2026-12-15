@@ -5,7 +5,8 @@ service cloud.firestore {
 
     // All marketplace access requires a registered Firebase account.
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
     }
 
     function isOwner(uid) {
@@ -49,13 +50,13 @@ service cloud.firestore {
         && !('sellerPhone' in request.resource.data)
         && !('reservedTransactionId' in request.resource.data)
         && !('inspection' in request.resource.data);
-      allow update: if isOwner(resource.data.sellerId)
+      allow update: if (isOwner(resource.data.sellerId) || isAdmin())
         && request.resource.data.sellerId == resource.data.sellerId
         && !('sellerPhone' in request.resource.data)
         && resource.data.get('reservedTransactionId', null) == null
         && !('reservedTransactionId' in request.resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['inspection']);
-      allow delete: if isOwner(resource.data.sellerId)
+      allow delete: if isOwner(resource.data.sellerId) || isAdmin()
         && resource.data.get('reservedTransactionId', null) == null;
     }
 
@@ -128,11 +129,11 @@ service cloud.firestore {
         && request.resource.data.get('reviewList', []).size() == 0
         && request.resource.data.get('rating', 0) == 0
         && !('sellerPhone' in request.resource.data);
-      allow update: if isOwner(resource.data.sellerId)
+      allow update: if (isOwner(resource.data.sellerId) || isAdmin())
         && request.resource.data.sellerId == resource.data.sellerId
         && !request.resource.data.diff(resource.data).affectedKeys()
              .hasAny(['rating', 'reviews', 'reviewList']);
-      allow delete: if isOwner(resource.data.sellerId);
+      allow delete: if isOwner(resource.data.sellerId) || isAdmin();
     }
 
     // ---- foodOrders ----

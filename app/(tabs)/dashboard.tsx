@@ -40,7 +40,7 @@ export default function DashboardScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user?.uid) {
+    if (!user?.uid || user.isAnonymous) {
       setLoading(false);
       return;
     }
@@ -167,17 +167,25 @@ export default function DashboardScreen() {
         </Text>
       </View>
 
-      <ActionButton
-        title="Sell Product"
-        subtitle="Create a new listing"
-        onPress={() => router.push("/sell-product")}
-      />
-
-      <ActionButton
-        title="Transactions"
-        subtitle="Manage offers, payments, escrow, and completion"
-        onPress={() => router.push("/transactions")}
-      />
+      {!user?.isAnonymous && (
+        <>
+          <ActionButton
+            title="Sell Product"
+            subtitle="Create a new listing"
+            onPress={() => router.push("/sell-product")}
+          />
+          <ActionButton
+            title="Transactions"
+            subtitle="Manage offers, payments, escrow, and completion"
+            onPress={() => router.push("/transactions")}
+          />
+        </>
+      )}
+      {user?.isAnonymous && (
+        <Text style={{ color: "#475569", lineHeight: 21, marginBottom: 18 }}>
+          You are browsing as a guest. Selling and transaction tools are temporarily unavailable while sign-in is disabled.
+        </Text>
+      )}
 
       <ActionButton
         title="Marketplace"

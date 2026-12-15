@@ -45,7 +45,7 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     const loadProfile = async () => {
-      if (!user || user.isAnonymous) {
+      if (!user) {
         setProfile(null);
         setLoading(false);
         return;
@@ -176,7 +176,7 @@ export default function ProfileScreen() {
     );
   }
 
-  if (user?.isAnonymous) {
+  if (false) {
     return (
       <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 60 }}>
         <Text style={styles.title}>Your Zama Profile</Text>

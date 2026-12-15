@@ -124,6 +124,33 @@ after(async () => {
 const dbFor = (uid) => testEnv.authenticatedContext(uid).firestore();
 const signedOutDb = () => testEnv.unauthenticatedContext().firestore();
 
+test("anonymous guests can browse public listings but cannot access registered-user actions", async () => {
+  const guestDb = testEnv.authenticatedContext("guest-1", {
+    firebase: { sign_in_provider: "anonymous" },
+  }).firestore();
+
+  await assertSucceeds(getDoc(doc(guestDb, "products", "product-1")));
+  await assertSucceeds(getDocs(collection(guestDb, "products")));
+  await assertSucceeds(getDoc(doc(guestDb, "foods", "food-1")));
+  await assertSucceeds(getDocs(collection(guestDb, "foods")));
+
+  await assertFails(getDoc(doc(guestDb, "users", "buyer-1")));
+  await assertFails(setDoc(doc(guestDb, "users", "guest-1"), {
+    fullName: "Guest", verified: false, isAdmin: false,
+  }));
+  await assertFails(setDoc(doc(guestDb, "products", "guest-product"), {
+    sellerId: "guest-1", title: "Guest listing", status: "active",
+  }));
+  await assertFails(setDoc(doc(guestDb, "foods", "guest-food"), {
+    sellerId: "guest-1", name: "Guest food", rating: 0, reviews: 0, reviewList: [],
+  }));
+
+  await assertFails(getDoc(doc(guestDb, "transactions", "tx-1")));
+  await assertFails(getDoc(doc(guestDb, "sellerWallets", "seller-1")));
+  await assertFails(getDoc(doc(guestDb, "commissionReceivables", "tx_t1")));
+});
+
+
 test("transaction reads are limited to buyer, seller, and admin", async () => {
   await assertSucceeds(getDoc(doc(dbFor("buyer-1"), "transactions", "tx-1")));
   await assertSucceeds(getDoc(doc(dbFor("seller-1"), "transactions", "tx-1")));

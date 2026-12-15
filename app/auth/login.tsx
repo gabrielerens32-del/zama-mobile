@@ -28,8 +28,22 @@ export default function Login() {
 
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [developerCode, setDeveloperCode] = useState("");
+  const [developerLoading, setDeveloperLoading] = useState(false);
 
   const fullPhoneNumber = `${COUNTRY_CODE}${phone.replace(/^0+/, "").trim()}`;
+
+  const handleDeveloperMode = async () => {
+    if (!developerCode.trim()) { alert("Enter the developer access code."); return; }
+    try {
+      setDeveloperLoading(true);
+      const activate = httpsCallable(functions, "activateDeveloperMode");
+      const result: any = await activate({ accessCode: developerCode.trim() });
+      await signInWithCustomToken(auth, result.data.token);
+      router.replace("/(tabs)");
+    } catch (error: any) { alert(error.message || "Could not activate Developer Mode."); }
+    finally { setDeveloperLoading(false); }
+  };
 
   const handleGetOtp = async () => {
     if (!phone.trim()) {
@@ -92,6 +106,13 @@ export default function Login() {
           Sign in to continue to Namibia's marketplace.
         </Text>
 
+        <View style={{ marginTop: 22, marginBottom: 18 }}>
+          <Text style={styles.label}>Developer Mode</Text>
+          <TextInput value={developerCode} onChangeText={setDeveloperCode} secureTextEntry placeholder="Developer access code" placeholderTextColor={Brand.color.outline} style={styles.otpInput} />
+          <TouchableOpacity onPress={handleDeveloperMode} disabled={developerLoading} style={[styles.button, developerLoading && { opacity: 0.7 }]}>
+            {developerLoading ? <ActivityIndicator color={Brand.color.onPrimary} /> : <Text style={styles.buttonText}>Enter Developer Mode</Text>}
+          </TouchableOpacity>
+        </View>
         {!otpSent ? (
           <>
             <Text style={styles.label}>Phone Number</Text>

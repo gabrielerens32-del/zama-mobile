@@ -480,7 +480,7 @@ export const onTransactionChange = onDocumentWritten(
  * the retention language in the Privacy Policy).
  */
 export const deleteAccount = onCall(async (request) => {
-  if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
+  if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
     throw new HttpsError(
       "unauthenticated",
       "You must be signed in to delete your account."

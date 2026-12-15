@@ -44,7 +44,7 @@ export function containsBlockedContent(text: string): boolean {
 
 export function createFoodChat(db: Firestore) {
   const sendFoodMessage = onCall(async (request) => {
-    if (!request.auth) {
+    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to send a message.");
     }
     const uid = request.auth.uid;

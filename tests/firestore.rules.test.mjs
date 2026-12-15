@@ -37,6 +37,7 @@ beforeEach(async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "users", "admin-1"), { isAdmin: true, verified: true });
+    await setDoc(doc(db, "users", "zama-developer-account"), { isAdmin: true, verified: true, developerAccount: true });
     await setDoc(doc(db, "users", "buyer-1"), { isAdmin: false, verified: false });
     await setDoc(doc(db, "users", "seller-1"), { isAdmin: false, verified: false });
     await setDoc(doc(db, "users", "outsider-1"), { isAdmin: false, verified: false });
@@ -139,6 +140,15 @@ test("transaction reads are limited to buyer, seller, and admin", async () => {
   await assertSucceeds(getDoc(doc(dbFor("admin-1"), "transactions", "tx-1")));
   await assertFails(getDoc(doc(dbFor("outsider-1"), "transactions", "tx-1")));
   await assertFails(getDoc(doc(signedOutDb(), "transactions", "tx-1")));
+});
+
+test("developer account has administrator access across marketplace records", async () => {
+  const developerDb = dbFor("zama-developer-account");
+  await assertSucceeds(getDoc(doc(developerDb, "transactions", "tx-1")));
+  await assertSucceeds(getDoc(doc(developerDb, "sellerWallets", "seller-1")));
+  await assertSucceeds(getDoc(doc(developerDb, "inspectionPayments", "insp-open")));
+  await assertSucceeds(updateDoc(doc(developerDb, "products", "product-1"), { title: "Developer edit" }));
+  await assertSucceeds(deleteDoc(doc(developerDb, "foods", "food-1")));
 });
 
 test("transaction queries must constrain results to the signed-in participant", async () => {

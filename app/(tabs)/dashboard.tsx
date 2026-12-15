@@ -41,7 +41,9 @@ export default function DashboardScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user?.uid) {
+    if (!user?.uid || user.isAnonymous) {
+      setProducts([]);
+      setTransactions([]);
       setLoading(false);
       return;
     }
@@ -144,6 +146,28 @@ export default function DashboardScreen() {
       >
         <ActivityIndicator size="large" color={Brand.color.primary} />
         <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>Loading dashboard...</Text>
+      </View>
+    );
+  }
+
+  if (user?.isAnonymous) {
+    return (
+      <View style={{ flex: 1, backgroundColor: Brand.color.surfaceContainerLow, padding: 20, justifyContent: "center" }}>
+        <View style={{ backgroundColor: Brand.color.surfaceContainerLowest, borderRadius: 22, padding: 22, borderWidth: 1, borderColor: Brand.color.outlineVariant }}>
+          <Text style={{ color: Brand.color.onSurface, fontSize: 26, fontWeight: "900" }}>Welcome to Zama</Text>
+          <Text style={{ color: Brand.color.onSurfaceVariant, marginTop: 10, lineHeight: 22 }}>
+            You are browsing as a guest. Create an account or sign in with your phone number to sell items, manage listings, view offers and access transactions.
+          </Text>
+          <TouchableOpacity
+            onPress={() => router.push("/auth/login")}
+            style={{ backgroundColor: Brand.color.primary, padding: 16, borderRadius: 18, marginTop: 22, alignItems: "center" }}
+          >
+            <Text style={{ color: Brand.color.onPrimary, fontWeight: "800" }}>Sign in or create account</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.replace("/(tabs)")} style={{ padding: 14, marginTop: 8, alignItems: "center" }}>
+            <Text style={{ color: Brand.color.primary, fontWeight: "700" }}>Continue browsing</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }

@@ -6,11 +6,8 @@ import { Brand } from "../constants/brand";
 import { useAuth } from "../context/AuthContext";
 import { db } from "../lib/firebase";
 
-// This screen is a branded transition, not a fake timer. It waits for
-// AuthContext to resolve the real Firebase auth state, then:
-//   - no user            -> /auth/login
-//   - user, no profile   -> /auth/register  (phone verified, profile incomplete)
-//   - user, has profile  -> /(tabs)
+// Guest sessions go straight to the marketplace. Registered users keep the
+// existing profile-completion flow.
 export default function Splash() {
   const router = useRouter();
   const { user, loading } = useAuth();
@@ -31,8 +28,8 @@ export default function Splash() {
     const route = async () => {
       hasNavigated.current = true;
 
-      if (!user) {
-        router.replace("/auth/login");
+      if (!user || user.isAnonymous) {
+        router.replace("/(tabs)");
         return;
       }
 
@@ -40,10 +37,9 @@ export default function Splash() {
         const profileSnap = await getDoc(doc(db, "users", user.uid));
         router.replace(profileSnap.exists() ? "/(tabs)" : "/auth/register");
       } catch {
-        // If the profile lookup fails (offline, rules, etc.) don't strand
-        // a signed-in user on the splash screen — send them to complete
-        // their profile; that screen re-checks auth.currentUser itself.
-        router.replace("/auth/register");
+        // Keep the marketplace accessible if a profile lookup is temporarily
+        // unavailable (for example, while the device is offline).
+        router.replace("/(tabs)");
       }
     };
 

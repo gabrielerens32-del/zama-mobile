@@ -13,13 +13,13 @@ export default function PushRegistrar() {
   const lastResponse = Notifications.useLastNotificationResponse();
 
   useEffect(() => {
-    if (user?.uid && true) registerForPushNotifications();
+    if (user?.uid) registerForPushNotifications();
   }, [user?.uid]);
 
   useEffect(() => {
     const route = lastResponse?.notification.request.content.data?.route;
     // Only ever open a screen inside the app.
-    if (user && true && typeof route === "string" && route.startsWith("/") && !route.startsWith("//")) {
+    if (user && typeof route === "string" && route.startsWith("/") && !route.startsWith("//")) {
       router.push(route as any);
     }
   }, [lastResponse, user, router]);

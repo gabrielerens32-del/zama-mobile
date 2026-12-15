@@ -56,7 +56,7 @@ service firebase.storage {
             || inspection().get('agentId', null) == request.auth.uid
             || inspection().status == 'INSPECTED'
             || isAdminUser());
-      allow create, update: if isAssignedAgent() || isAdminUser()
+      allow create, update: if (isAssignedAgent() || isAdminUser())
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
       allow delete: if isAssignedAgent() || isAdminUser();

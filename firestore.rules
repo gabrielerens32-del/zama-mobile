@@ -56,7 +56,7 @@ service cloud.firestore {
         && resource.data.get('reservedTransactionId', null) == null
         && !('reservedTransactionId' in request.resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['inspection']);
-      allow delete: if isOwner(resource.data.sellerId) || isAdmin()
+      allow delete: if (isOwner(resource.data.sellerId) || isAdmin())
         && resource.data.get('reservedTransactionId', null) == null;
     }
 

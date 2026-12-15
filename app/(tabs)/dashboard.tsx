@@ -41,7 +41,7 @@ export default function DashboardScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user?.uid || user.isAnonymous) {
+    if (!user?.uid) {
       setProducts([]);
       setTransactions([]);
       setLoading(false);
@@ -150,7 +150,7 @@ export default function DashboardScreen() {
     );
   }
 
-  if (user?.isAnonymous) {
+  if (false) {
     return (
       <View style={{ flex: 1, backgroundColor: Brand.color.surfaceContainerLow, padding: 20, justifyContent: "center" }}>
         <View style={{ backgroundColor: Brand.color.surfaceContainerLowest, borderRadius: 22, padding: 22, borderWidth: 1, borderColor: Brand.color.outlineVariant }}>

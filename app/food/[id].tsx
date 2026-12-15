@@ -20,6 +20,7 @@ import {
   useFoodOrders,
 } from '../../context/FoodOrderContext';
 import { Brand } from "../../constants/brand";
+import { useAuth } from "../../context/AuthContext";
 
 export default function FoodDetailsScreen() {
   const { id } =
@@ -30,6 +31,7 @@ export default function FoodDetailsScreen() {
 
   const { placeOrder } =
     useFoodOrders();
+  const { user } = useAuth();
 
   const food = foods.find(
     (item) => item.id === id
@@ -54,6 +56,14 @@ export default function FoodDetailsScreen() {
 
   const handleCashOrder =
     async () => {
+      if (!user || user.isAnonymous) {
+        Alert.alert("Account required", "Sign in or create an account to place a food order.", [
+          { text: "Not now", style: "cancel" },
+          { text: "Sign in", onPress: () => router.push("/auth/login") },
+        ]);
+        return;
+      }
+
       try {
         if (
           food.quantity <= 0

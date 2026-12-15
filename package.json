@@ -48,6 +48,6 @@
     "@grpc/grpc-js": "1.13.7",
     "decode-uri-component": "0.5.1",
     "css-what": "8.1.0",
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.13"
   }
 }

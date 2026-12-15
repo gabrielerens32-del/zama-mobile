@@ -31,7 +31,7 @@ const card = {
 export default function InspectionSection({ productId, category, sellerId, isSold, inspection }: Props) {
   const router = useRouter();
   const currentUser = auth.currentUser;
-  const uid = currentUser && !currentUser.isAnonymous ? currentUser.uid : null;
+  const uid = currentUser && true ? currentUser.uid : null;
 
   const [myOpenId, setMyOpenId] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
@@ -68,7 +68,7 @@ export default function InspectionSection({ productId, category, sellerId, isSol
         {inspection?.inspectionId ? (
           <TouchableOpacity
             onPress={() => {
-              if (!auth.currentUser || auth.currentUser.isAnonymous) {
+              if (!auth.currentUser) {
                 Alert.alert("Account required", "Sign in to view the full inspection report.", [
                   { text: "Not now", style: "cancel" },
                   { text: "Sign in", onPress: () => router.push("/auth/login") },

@@ -110,7 +110,7 @@ export default function MarketplaceScreen() {
   // Shows the signed-in user's own saved location (from their real profile),
   // never a fabricated or GPS-guessed one.
   useEffect(() => {
-    if (!user) {
+    if (!user || user.isAnonymous) {
       setUserLocation(null);
       return;
     }
@@ -127,7 +127,7 @@ export default function MarketplaceScreen() {
   // Real unread-notification indicator — backed by the notifications
   // collection Cloud Functions write to, not a fake static dot.
   useEffect(() => {
-    if (!user) {
+    if (!user || user.isAnonymous) {
       setHasUnreadNotifications(false);
       return;
     }

@@ -136,7 +136,7 @@ function assertListingAvailable(product: DocumentData | undefined, sellerId: str
 
 export function createTransactionWorkflow(db: Firestore) {
   const createMarketplaceTransaction = onCall(async (request) => {
-    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to start a transaction.");
     }
 
@@ -246,7 +246,7 @@ export function createTransactionWorkflow(db: Firestore) {
   });
 
   const manageTransaction = onCall(async (request) => {
-    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to continue.");
     }
 
@@ -887,7 +887,7 @@ export function createTransactionWorkflow(db: Firestore) {
   });
 
   const getMeetupCredentials = onCall(async (request) => {
-    if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to view meetup credentials.");
     }
     const transactionId = requireText(request.data?.transactionId, "Transaction ID");

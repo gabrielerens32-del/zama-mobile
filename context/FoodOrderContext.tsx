@@ -58,7 +58,7 @@ export function FoodOrderProvider({
 
   useEffect(() => {
     return auth.onAuthStateChanged(
-      (user) => setUid(user && true ? user.uid : null)
+      (user) => setUid(user ? user.uid : null)
     );
   }, []);
 

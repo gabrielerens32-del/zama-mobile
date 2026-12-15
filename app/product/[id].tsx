@@ -118,7 +118,7 @@ export default function ProductDetailsScreen() {
     mode: "buy_now" | "offer";
     amount: number;
   }) => {
-    if (!user || user.isAnonymous) {
+    if (!user) {
       Alert.alert("Account required", "Sign in or create an account to buy or make an offer.", [
         { text: "Not now", style: "cancel" },
         { text: "Sign in", onPress: () => router.push("/auth/login") },
@@ -216,7 +216,7 @@ export default function ProductDetailsScreen() {
   };
 
   const openReportModal = () => {
-    if (!user || user.isAnonymous) {
+    if (!user) {
       Alert.alert("Account required", "Sign in or create an account to report a listing.", [
         { text: "Not now", style: "cancel" },
         { text: "Sign in", onPress: () => router.push("/auth/login") },

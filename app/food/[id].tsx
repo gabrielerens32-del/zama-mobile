@@ -56,7 +56,7 @@ export default function FoodDetailsScreen() {
 
   const handleCashOrder =
     async () => {
-      if (!user || user.isAnonymous) {
+      if (!user) {
         Alert.alert("Account required", "Sign in or create an account to place a food order.", [
           { text: "Not now", style: "cancel" },
           { text: "Sign in", onPress: () => router.push("/auth/login") },

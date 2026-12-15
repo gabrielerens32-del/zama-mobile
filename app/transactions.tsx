@@ -117,7 +117,7 @@ export default function TransactionsScreen() {
   const [viewMode, setViewMode] = useState<"all" | "buying" | "selling">("all");
 
   useEffect(() => {
-    if (!user || user.isAnonymous) {
+    if (!user) {
       setTransactions([]);
       setLoading(false);
       return;
@@ -416,22 +416,6 @@ export default function TransactionsScreen() {
         <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>
           Loading transactions...
         </Text>
-      </View>
-    );
-  }
-
-  if (user?.isAnonymous) {
-    return (
-      <View style={{ flex: 1, backgroundColor: Brand.color.background, padding: 22, justifyContent: "center" }}>
-        <View style={{ backgroundColor: Brand.color.surfaceContainerLowest, padding: 22, borderRadius: 22, borderWidth: 1, borderColor: Brand.color.outlineVariant }}>
-          <Text style={{ color: Brand.color.onSurface, fontSize: 24, fontWeight: "800" }}>Your transactions</Text>
-          <Text style={{ color: Brand.color.onSurfaceVariant, marginTop: 10, lineHeight: 22 }}>
-            Sign in or create an account to view offers, payments, meetups and your purchase history.
-          </Text>
-          <TouchableOpacity onPress={() => router.push("/auth/login")} style={{ backgroundColor: Brand.color.primary, padding: 16, borderRadius: 18, marginTop: 20, alignItems: "center" }}>
-            <Text style={{ color: Brand.color.onPrimary, fontWeight: "800" }}>Sign in or create account</Text>
-          </TouchableOpacity>
-        </View>
       </View>
     );
   }

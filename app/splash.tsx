@@ -37,12 +37,6 @@ export default function Splash() {
         return;
       }
 
-      // Anonymous Firebase sessions browse as guests and do not need profiles.
-      if (user.isAnonymous) {
-        router.replace("/(tabs)");
-        return;
-      }
-
       try {
         const profileSnap = await getDoc(doc(db, "users", user.uid));
         router.replace(profileSnap.exists() ? "/(tabs)" : "/auth/register");

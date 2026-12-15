@@ -37,6 +37,7 @@ beforeEach(async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "users", "admin-1"), { isAdmin: true, verified: true });
+    await setDoc(doc(db, "users", "zama-developer-account"), { isAdmin: true, verified: true, developerAccount: true });
     await setDoc(doc(db, "users", "buyer-1"), { isAdmin: false, verified: false });
     await setDoc(doc(db, "users", "seller-1"), { isAdmin: false, verified: false });
     await setDoc(doc(db, "users", "outsider-1"), { isAdmin: false, verified: false });
@@ -124,36 +125,14 @@ after(async () => {
 const dbFor = (uid) => testEnv.authenticatedContext(uid).firestore();
 const signedOutDb = () => testEnv.unauthenticatedContext().firestore();
 
-test("anonymous guests can browse public listings but cannot access registered-user actions", async () => {
-  const guestDb = testEnv.authenticatedContext("guest-1", {
-    firebase: { sign_in_provider: "anonymous" },
-  }).firestore();
-
-  await assertSucceeds(getDoc(doc(guestDb, "products", "product-1")));
-  await assertSucceeds(getDocs(collection(guestDb, "products")));
-  await assertSucceeds(getDoc(doc(guestDb, "foods", "food-1")));
-  await assertSucceeds(getDocs(collection(guestDb, "foods")));
-
-  await assertFails(getDoc(doc(guestDb, "users", "buyer-1")));
-  await assertFails(setDoc(doc(guestDb, "users", "guest-1"), {
-    fullName: "Guest", verified: false, isAdmin: false,
-  }));
-  await assertFails(setDoc(doc(guestDb, "products", "guest-product"), {
-    sellerId: "guest-1", title: "Guest listing", status: "active",
-  }));
-  await assertFails(setDoc(doc(guestDb, "foods", "guest-food"), {
-    sellerId: "guest-1", name: "Guest food", rating: 0, reviews: 0, reviewList: [],
-  }));
-
-  await assertFails(getDoc(doc(guestDb, "transactions", "tx-1")));
-  await assertFails(getDoc(doc(guestDb, "sellerWallets", "seller-1")));
-  await assertFails(getDoc(doc(guestDb, "commissionReceivables", "tx_t1")));
-  await assertFails(getDoc(doc(guestDb, "inspections", "insp-open")));
-  await assertFails(getDoc(doc(guestDb, "inspections", "insp-done")));
-  await assertFails(getDoc(doc(guestDb, "inspectionContacts", "insp-open")));
-  await assertFails(getDoc(doc(guestDb, "inspectionPayments", "insp-open")));
+test("signed-out users cannot read marketplace or private records", async () => {
+  const db = signedOutDb();
+  await assertFails(getDoc(doc(db, "products", "product-1")));
+  await assertFails(getDocs(collection(db, "products")));
+  await assertFails(getDoc(doc(db, "foods", "food-1")));
+  await assertFails(getDocs(collection(db, "foods")));
+  await assertFails(getDoc(doc(db, "transactions", "tx-1")));
 });
-
 
 test("transaction reads are limited to buyer, seller, and admin", async () => {
   await assertSucceeds(getDoc(doc(dbFor("buyer-1"), "transactions", "tx-1")));
@@ -161,6 +140,15 @@ test("transaction reads are limited to buyer, seller, and admin", async () => {
   await assertSucceeds(getDoc(doc(dbFor("admin-1"), "transactions", "tx-1")));
   await assertFails(getDoc(doc(dbFor("outsider-1"), "transactions", "tx-1")));
   await assertFails(getDoc(doc(signedOutDb(), "transactions", "tx-1")));
+});
+
+test("developer account has administrator access across marketplace records", async () => {
+  const developerDb = dbFor("zama-developer-account");
+  await assertSucceeds(getDoc(doc(developerDb, "transactions", "tx-1")));
+  await assertSucceeds(getDoc(doc(developerDb, "sellerWallets", "seller-1")));
+  await assertSucceeds(getDoc(doc(developerDb, "inspectionPayments", "insp-open")));
+  await assertSucceeds(updateDoc(doc(developerDb, "products", "product-1"), { title: "Developer edit" }));
+  await assertSucceeds(deleteDoc(doc(developerDb, "foods", "food-1")));
 });
 
 test("transaction queries must constrain results to the signed-in participant", async () => {

@@ -31,7 +31,7 @@ const card = {
 export default function InspectionSection({ productId, category, sellerId, isSold, inspection }: Props) {
   const router = useRouter();
   const currentUser = auth.currentUser;
-  const uid = currentUser && true ? currentUser.uid : null;
+  const uid = currentUser ? currentUser.uid : null;
 
   const [myOpenId, setMyOpenId] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);

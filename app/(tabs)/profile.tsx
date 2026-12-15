@@ -43,7 +43,7 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     const loadProfile = async () => {
-      if (!user) {
+      if (!user || user.isAnonymous) {
         setLoading(false);
         return;
       }
@@ -204,15 +204,19 @@ export default function ProfileScreen() {
 
           {!editing ? (
             <>
-              <Text style={styles.name}>{profile?.fullName || "-"}</Text>
-              <Text style={styles.subtle}>{user?.phoneNumber || "-"}</Text>
+              <Text style={styles.name}>{user?.isAnonymous ? "Guest" : profile?.fullName || "-"}</Text>
+              <Text style={styles.subtle}>
+                {user?.isAnonymous ? "Browsing without an account" : user?.phoneNumber || "-"}
+              </Text>
               <View style={styles.locationRow}>
                 <Ionicons
                   name="location-outline"
                   size={14}
                   color={Brand.color.onSurfaceVariant}
                 />
-                <Text style={styles.subtle}>{profile?.location || "-"}</Text>
+                <Text style={styles.subtle}>
+                  {profile?.location || (user?.isAnonymous ? "Marketplace guest" : "-")}
+                </Text>
               </View>
             </>
           ) : (
@@ -235,12 +239,14 @@ export default function ProfileScreen() {
         </View>
 
         {!editing ? (
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => setEditing(true)}
-          >
-            <Text style={styles.primaryButtonText}>Edit Profile</Text>
-          </TouchableOpacity>
+          {!user?.isAnonymous && (
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={() => setEditing(true)}
+            >
+              <Text style={styles.primaryButtonText}>Edit Profile</Text>
+            </TouchableOpacity>
+          )}
         ) : (
           <View style={{ flexDirection: "row", gap: 10, marginTop: 20 }}>
             <TouchableOpacity
@@ -343,21 +349,24 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity style={styles.logout} onPress={handleLogout}>
-        <Text style={styles.logoutText}>Logout</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.deleteAccount}
-        onPress={handleDeleteAccount}
-        disabled={deleting}
-      >
-        {deleting ? (
-          <ActivityIndicator color={Brand.color.error} />
-        ) : (
-          <Text style={styles.deleteAccountText}>Delete Account</Text>
-        )}
-      </TouchableOpacity>
+      {!user?.isAnonymous && (
+        <>
+          <TouchableOpacity style={styles.logout} onPress={handleLogout}>
+            <Text style={styles.logoutText}>Logout</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.deleteAccount}
+            onPress={handleDeleteAccount}
+            disabled={deleting}
+          >
+            {deleting ? (
+              <ActivityIndicator color={Brand.color.error} />
+            ) : (
+              <Text style={styles.deleteAccountText}>Delete Account</Text>
+            )}
+          </TouchableOpacity>
+        </>
+      )}
     </ScrollView>
   );
 }

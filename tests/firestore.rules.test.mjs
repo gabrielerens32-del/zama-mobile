@@ -148,6 +148,10 @@ test("anonymous guests can browse public listings but cannot access registered-u
   await assertFails(getDoc(doc(guestDb, "transactions", "tx-1")));
   await assertFails(getDoc(doc(guestDb, "sellerWallets", "seller-1")));
   await assertFails(getDoc(doc(guestDb, "commissionReceivables", "tx_t1")));
+  await assertFails(getDoc(doc(guestDb, "inspections", "insp-open")));
+  await assertFails(getDoc(doc(guestDb, "inspections", "insp-done")));
+  await assertFails(getDoc(doc(guestDb, "inspectionContacts", "insp-open")));
+  await assertFails(getDoc(doc(guestDb, "inspectionPayments", "insp-open")));
 });
 
 

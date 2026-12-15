@@ -8,11 +8,9 @@
     "scheme": "zamamobile",
     "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "com.gabrielitsolutions.zama",
       "supportsTablet": true
     },
     "android": {
-      "package": "com.gabrielitsolutions.zama",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/zama-adaptive-icon.png",
         "monochromeImage": "./assets/images/zama-monochrome-icon.png",

@@ -26,8 +26,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
-        setUser(currentUser);
-        setLoading(false);
+        if (mounted) {
+          setUser(currentUser);
+          setLoading(false);
+        }
         return;
       }
 

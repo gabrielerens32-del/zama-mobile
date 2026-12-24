@@ -395,6 +395,26 @@ export default function ProfileScreen() {
           <Text style={styles.rowLabel}>Prohibited Items Policy</Text>
           <Ionicons name="chevron-forward" size={18} color={Brand.color.outline} />
         </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.row}
+          onPress={() => router.push("/legal/refund-dispute" as any)}
+        >
+          <Text style={styles.rowLabel}>Refund & Dispute Policy</Text>
+          <Ionicons name="chevron-forward" size={18} color={Brand.color.outline} />
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.row}
+          onPress={() => router.push("/legal/community-guidelines" as any)}
+        >
+          <Text style={styles.rowLabel}>Community Guidelines</Text>
+          <Ionicons name="chevron-forward" size={18} color={Brand.color.outline} />
+        </TouchableOpacity>
       </View>
 
       <TouchableOpacity style={styles.logout} onPress={handleLogout}>

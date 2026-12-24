@@ -1,4 +1,4 @@
-import type { Firestore } from "firebase-admin/firestore";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { containsBlockedContent } from "./foodChat";
 import { notifyUser, type Notice } from "./notifications";
@@ -6,8 +6,56 @@ import { notifyUser, type Notice } from "./notifications";
 type Notifier = (db: Firestore, userId: string, notice: Notice) => Promise<void>;
 
 const MAX_RESPONSE_LENGTH = 500;
+const MAX_TITLE_LENGTH = 100;
+const MAX_DESCRIPTION_LENGTH = 1000;
+
+function requiredText(value: unknown, field: string, max: number): string {
+  if (typeof value !== "string" || !value.trim() || value.trim().length > max) {
+    throw new HttpsError("invalid-argument", `${field} is required (up to ${max} characters).`);
+  }
+  return value.trim();
+}
 
 export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUser) {
+  const createLookingForRequest = onCall(async (request) => {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
+      throw new HttpsError("unauthenticated", "Please sign in to post a Looking For request.");
+    }
+
+    const uid = request.auth.uid;
+    const title = requiredText(request.data?.title, "Title", MAX_TITLE_LENGTH);
+    const description = requiredText(request.data?.description, "Description", MAX_DESCRIPTION_LENGTH);
+    const category = requiredText(request.data?.category, "Category", 40);
+    const location = requiredText(request.data?.location, "Town", 60);
+    const university = typeof request.data?.university === "string" ? request.data.university.trim().slice(0, 100) : "";
+    const maxPrice = request.data?.maxPrice === null || request.data?.maxPrice === undefined ? null : request.data.maxPrice;
+
+    if (maxPrice !== null && (typeof maxPrice !== "number" || !Number.isFinite(maxPrice) || maxPrice <= 0)) {
+      throw new HttpsError("invalid-argument", "Maximum budget must be a positive amount or left blank.");
+    }
+    if (containsBlockedContent(title) || containsBlockedContent(description) || (university && containsBlockedContent(university))) {
+      throw new HttpsError("failed-precondition", "Phone numbers, email addresses and external contact details are not allowed.");
+    }
+
+    const profile = await db.collection("users").doc(uid).get();
+    const requesterName = String(profile.data()?.fullName || "Zama buyer").slice(0, 80);
+    const created = await db.collection("lookingForRequests").add({
+      requesterId: uid,
+      requesterName,
+      title,
+      description,
+      category,
+      location,
+      university: university || null,
+      maxPrice,
+      status: "open",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return { success: true, requestId: created.id };
+  });
+
   const respondToLookingFor = onCall(async (request) => {
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to respond to a request.");
@@ -78,5 +126,5 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
     return { success: true, responseId: responseRef.id, alreadyResponded: !created };
   });
 
-  return { respondToLookingFor };
+  return { createLookingForRequest, respondToLookingFor };
 }

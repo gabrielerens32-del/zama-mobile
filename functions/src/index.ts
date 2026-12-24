@@ -693,7 +693,6 @@ export const deleteAccount = onCall(async (request) => {
     }
 
     await db.collection("users").doc(uid).delete();
-  }
   } catch (error) {
     console.error("deleteAccount Firestore cleanup error:", error);
     throw new HttpsError("internal", "Could not delete your account data. Please try again.");

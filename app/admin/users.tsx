@@ -8,7 +8,7 @@ import { Brand } from "../../constants/brand";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
 
-type UserItem = { id: string; fullName?: string; location?: string; verified?: boolean; isAdmin?: boolean; createdAt?: any };
+type UserItem = { id: string; fullName?: string; location?: string; town?: string; verified?: boolean; isAdmin?: boolean; createdAt?: any };
 
 export default function AdminUsersScreen() {
   const router = useRouter();
@@ -41,7 +41,7 @@ export default function AdminUsersScreen() {
         <FlatList data={filtered} keyExtractor={(item) => item.id} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} ListEmptyComponent={<Text style={{ textAlign: "center", color: Brand.color.onSurfaceVariant, marginTop: 30 }}>No users found.</Text>} renderItem={({ item }) => (
           <View style={{ padding: 14, marginBottom: 9, borderRadius: 14, borderWidth: 1, borderColor: Brand.color.outlineVariant, backgroundColor: Brand.color.surfaceContainerLowest }}>
             <Text style={{ fontWeight: "800", color: Brand.color.onSurface }}>{item.fullName || "Unnamed user"}</Text>
-            <Text style={{ marginTop: 4, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>{item.location || "Location not set"} · {item.id}</Text>
+            <Text style={{ marginTop: 4, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>{item.town || item.location || "Location not set"} · {item.id}</Text>
             <Text style={{ marginTop: 7, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>{item.verified ? "Verified" : "Not verified"}{item.isAdmin ? " · Administrator" : ""}</Text>
           </View>
         )} />

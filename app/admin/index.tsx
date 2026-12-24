@@ -11,13 +11,14 @@ import { db } from "../../lib/firebase";
 type Stats = {
   users: number;
   activeListings: number;
+  availableFood: number;
   openReports: number;
   pendingEft: number;
   openInspections: number;
   pendingPayouts: number;
 };
 
-const EMPTY: Stats = { users: 0, activeListings: 0, openReports: 0, pendingEft: 0, openInspections: 0, pendingPayouts: 0 };
+const EMPTY: Stats = { users: 0, activeListings: 0, availableFood: 0, openReports: 0, pendingEft: 0, openInspections: 0, pendingPayouts: 0 };
 
 function StatCard({ label, value, icon }: { label: string; value: number; icon: keyof typeof Ionicons.glyphMap }) {
   return (
@@ -57,9 +58,10 @@ export default function AdminDashboardScreen() {
     if (!user || user.isAnonymous) return;
     try {
       setLoading(true);
-      const [users, activeListings, openReports, pendingEft, openInspections, pendingPayouts] = await Promise.all([
+      const [users, activeListings, availableFood, openReports, pendingEft, openInspections, pendingPayouts] = await Promise.all([
         getCountFromServer(collection(db, "users")),
         getCountFromServer(query(collection(db, "products"), where("status", "==", "active"))),
+        getCountFromServer(query(collection(db, "foods"), where("available", "==", true))),
         getCountFromServer(query(collection(db, "reports"), where("status", "==", "open"))),
         getCountFromServer(query(collection(db, "transactions"), where("status", "==", "payment_submitted"))),
         getCountFromServer(query(collection(db, "inspections"), where("status", "in", ["INSPECTION_REQUESTED", "AGENT_ASSIGNED", "INSPECTION_IN_PROGRESS"]))),
@@ -68,6 +70,7 @@ export default function AdminDashboardScreen() {
       setStats({
         users: users.data().count,
         activeListings: activeListings.data().count,
+        availableFood: availableFood.data().count,
         openReports: openReports.data().count,
         pendingEft: pendingEft.data().count,
         openInspections: openInspections.data().count,
@@ -127,6 +130,7 @@ export default function AdminDashboardScreen() {
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           <StatCard label="Registered users" value={stats.users} icon="people-outline" />
           <StatCard label="Active listings" value={stats.activeListings} icon="pricetags-outline" />
+          <StatCard label="Available food listings" value={stats.availableFood} icon="restaurant-outline" />
           <StatCard label="Open reports" value={stats.openReports} icon="flag-outline" />
           <StatCard label="EFTs awaiting review" value={stats.pendingEft} icon="card-outline" />
           <StatCard label="Open inspections" value={stats.openInspections} icon="search-outline" />

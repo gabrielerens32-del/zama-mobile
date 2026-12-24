@@ -495,8 +495,6 @@ export const deleteAccount = onCall(async (request) => {
   const uid = request.auth.uid;
 
   try {
-    // Remove both marketplace and food listings owned by this account. Keep
-    // completed order/transaction records for accounting and dispute history.
     const [
       productsSnap,
       foodsSnap,
@@ -505,6 +503,18 @@ export const deleteAccount = onCall(async (request) => {
       receivedResponsesSnap,
       notificationsSnap,
       pushTokensSnap,
+      buyerTransactionsSnap,
+      sellerTransactionsSnap,
+      buyerFoodOrdersSnap,
+      sellerFoodOrdersSnap,
+      requesterInspectionsSnap,
+      sellerInspectionsSnap,
+      agentInspectionsSnap,
+      sellerContactsSnap,
+      requesterContactsSnap,
+      agentContactsSnap,
+      walletSnap,
+      agentSnap,
     ] = await Promise.all([
       db.collection("products").where("sellerId", "==", uid).get(),
       db.collection("foods").where("sellerId", "==", uid).get(),
@@ -513,10 +523,83 @@ export const deleteAccount = onCall(async (request) => {
       db.collection("lookingForResponses").where("requesterId", "==", uid).get(),
       db.collection("notifications").where("userId", "==", uid).get(),
       db.collection("pushTokens").where("userId", "==", uid).get(),
+      db.collection("transactions").where("buyerId", "==", uid).get(),
+      db.collection("transactions").where("sellerId", "==", uid).get(),
+      db.collection("foodOrders").where("buyerId", "==", uid).get(),
+      db.collection("foodOrders").where("sellerId", "==", uid).get(),
+      db.collection("inspections").where("requesterId", "==", uid).get(),
+      db.collection("inspections").where("sellerId", "==", uid).get(),
+      db.collection("inspections").where("agentId", "==", uid).get(),
+      db.collection("inspectionContacts").where("sellerId", "==", uid).get(),
+      db.collection("inspectionContacts").where("requesterId", "==", uid).get(),
+      db.collection("inspectionContacts").where("agentId", "==", uid).get(),
+      db.collection("sellerWallets").doc(uid).get(),
+      db.collection("agents").doc(uid).get(),
     ]);
 
-    // Remove responses to requests owned by this user as well as responses
-    // they sent to other users. Preserve completed transaction/order records.
+    const transactionDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    for (const item of [...buyerTransactionsSnap.docs, ...sellerTransactionsSnap.docs]) {
+      transactionDocs.set(item.ref.path, item);
+    }
+    const foodOrderDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    for (const item of [...buyerFoodOrdersSnap.docs, ...sellerFoodOrdersSnap.docs]) {
+      foodOrderDocs.set(item.ref.path, item);
+    }
+    const inspectionDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    for (const item of [
+      ...requesterInspectionsSnap.docs,
+      ...sellerInspectionsSnap.docs,
+      ...agentInspectionsSnap.docs,
+    ]) {
+      inspectionDocs.set(item.ref.path, item);
+    }
+
+    const openTransactionStatuses = new Set([
+      "awaiting_seller_response",
+      "awaiting_buyer_response",
+      "awaiting_payment",
+      "payment_submitted",
+      "paid_secure",
+      "meetup_ready",
+      "refund_pending",
+    ]);
+    const hasOpenTransaction = [...transactionDocs.values()].some((item) =>
+      openTransactionStatuses.has(String(item.data().status))
+    );
+    const openFoodStatuses = new Set(["Pending", "Accepted", "Preparing", "Ready", "On The Way"]);
+    const hasOpenFoodOrder = [...foodOrderDocs.values()].some((item) =>
+      openFoodStatuses.has(String(item.data().status))
+    );
+    const openInspectionStatuses = new Set([
+      "INSPECTION_REQUESTED",
+      "AGENT_ASSIGNED",
+      "INSPECTION_IN_PROGRESS",
+    ]);
+    const hasOpenInspection = [...inspectionDocs.values()].some((item) =>
+      openInspectionStatuses.has(String(item.data().status))
+    );
+
+    if (hasOpenTransaction || hasOpenFoodOrder || hasOpenInspection) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Resolve your active transactions, food orders and inspections before deleting your account."
+      );
+    }
+
+    const wallet = walletSnap.data() || {};
+    if (
+      Number(wallet.balanceCents || 0) > 0 ||
+      Number(wallet.pendingCents || 0) > 0 ||
+      Number(wallet.debtCents || 0) > 0
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Settle your available balance, pending funds and commission debt with Zama before deleting your account."
+      );
+    }
+
+    // Delete all responses to requests owned by this user, as well as
+    // responses they sent to other users.
     const responseRefs = new Map<string, DocumentReference>();
     for (const response of [...sentResponsesSnap.docs, ...receivedResponsesSnap.docs]) {
       responseRefs.set(response.ref.path, response.ref);
@@ -528,23 +611,89 @@ export const deleteAccount = onCall(async (request) => {
       for (const response of responses.docs) responseRefs.set(response.ref.path, response.ref);
     }
 
-    // Firestore batches are limited to 500 writes. Use smaller chunks so an
-    // account with many listings and notifications can still be deleted safely.
-    const listingRefs = [
+    const contactRefs = new Map<string, DocumentReference>();
+    for (const contact of [
+      ...sellerContactsSnap.docs,
+      ...requesterContactsSnap.docs,
+      ...agentContactsSnap.docs,
+    ]) {
+      contactRefs.set(contact.ref.path, contact.ref);
+    }
+
+    const deletionRefs: DocumentReference[] = [
       ...productsSnap.docs.map((item) => item.ref),
       ...foodsSnap.docs.map((item) => item.ref),
       ...requestsSnap.docs.map((item) => item.ref),
       ...responseRefs.values(),
       ...notificationsSnap.docs.map((item) => item.ref),
       ...pushTokensSnap.docs.map((item) => item.ref),
+      ...contactRefs.values(),
+      ...[...transactionDocs.values()].map((item) =>
+        db.collection("transactionMeetupSecrets").doc(item.id)
+      ),
     ];
-    for (let index = 0; index < listingRefs.length; index += 400) {
+
+    // Firestore batches are limited to 500 writes. Use smaller chunks for
+    // both deletion and anonymisation work.
+    for (let index = 0; index < deletionRefs.length; index += 400) {
       const batch = db.batch();
-      listingRefs.slice(index, index + 400).forEach((ref) => batch.delete(ref));
+      deletionRefs.slice(index, index + 400).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+
+    const privacyUpdates: Array<{ ref: DocumentReference; data: Record<string, unknown> }> = [];
+    for (const item of transactionDocs.values()) {
+      const data = item.data();
+      const patch: Record<string, unknown> = {};
+      if (data.buyerId === uid) patch.buyerPhone = FieldValue.delete();
+      if (data.sellerId === uid) patch.sellerPhone = FieldValue.delete();
+      if (Object.keys(patch).length) privacyUpdates.push({ ref: item.ref, data: patch });
+    }
+    for (const item of foodOrderDocs.values()) {
+      const data = item.data();
+      const patch: Record<string, unknown> = {};
+      if (data.buyerId === uid) {
+        patch.buyerName = "Deleted user";
+        patch.buyerPhone = FieldValue.delete();
+      }
+      if (data.sellerId === uid) {
+        patch.sellerName = "Deleted user";
+        patch.sellerPhone = FieldValue.delete();
+      }
+      if (Object.keys(patch).length) privacyUpdates.push({ ref: item.ref, data: patch });
+    }
+    for (const item of agentInspectionsSnap.docs) {
+      privacyUpdates.push({ ref: item.ref, data: { agentName: "Former agent" } });
+    }
+    if (walletSnap.exists) {
+      privacyUpdates.push({
+        ref: walletSnap.ref,
+        data: { sellerPhone: FieldValue.delete(), accountDeleted: true },
+      });
+    }
+    if (agentSnap.exists) {
+      privacyUpdates.push({
+        ref: agentSnap.ref,
+        data: {
+          status: "inactive",
+          name: "Former agent",
+          phone: FieldValue.delete(),
+          email: FieldValue.delete(),
+          accountDeleted: true,
+        },
+      });
+    }
+
+    for (let index = 0; index < privacyUpdates.length; index += 400) {
+      const batch = db.batch();
+      for (const update of privacyUpdates.slice(index, index + 400)) {
+        batch.update(update.ref, update.data);
+      }
       await batch.commit();
     }
 
     await db.collection("users").doc(uid).delete();
+  }
   } catch (error) {
     console.error("deleteAccount Firestore cleanup error:", error);
     throw new HttpsError("internal", "Could not delete your account data. Please try again.");

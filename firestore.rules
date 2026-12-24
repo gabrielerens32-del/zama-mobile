@@ -163,6 +163,38 @@ service cloud.firestore {
       }
     }
 
+    // ---- Looking For buyer requests and seller responses ----
+    // Requests are visible to registered marketplace users. Only the owner
+    // can close or remove a request; responses are written by a callable
+    // Cloud Function so the requester and seller identity cannot be forged.
+    match /lookingForRequests/{requestId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.requesterId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 1000
+        && request.resource.data.category is string
+        && request.resource.data.location is string
+        && (request.resource.data.maxPrice == null || request.resource.data.maxPrice is number)
+        && !('phoneNumber' in request.resource.data);
+      allow update: if isOwner(resource.data.requesterId)
+        && request.resource.data.requesterId == resource.data.requesterId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['open', 'closed'];
+      allow delete: if isOwner(resource.data.requesterId);
+    }
+
+    match /lookingForResponses/{responseId} {
+      allow read: if isSignedIn()
+        && (resource.data.requesterId == request.auth.uid
+            || resource.data.sellerId == request.auth.uid);
+      allow write: if false;
+    }
+
     // ---- transactions (payment / meetup records AND negotiation) ----
     match /transactions/{transactionId} {
       allow read: if isSignedIn()

@@ -78,6 +78,14 @@ export default function RootLayout() {
                     <Stack.Screen name="edit-listing/[id]" />
                     <Stack.Screen name="looking-for" />
                     <Stack.Screen name="looking-for/[id]" />
+                    <Stack.Screen name="admin/index" />
+                    <Stack.Screen name="admin/users" />
+                    <Stack.Screen name="admin/listings" />
+                    <Stack.Screen name="admin/reports" />
+                    <Stack.Screen name="admin/eft-review" />
+                    <Stack.Screen name="admin/wallets" />
+                    <Stack.Screen name="admin/inspections" />
+                    <Stack.Screen name="admin/agents" />
                     <Stack.Screen name="legal/[doc]" />
                   </Stack>
               </SellerWalletProvider>

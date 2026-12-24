@@ -23,6 +23,7 @@ export default function EditListingScreen() {
   const [price, setPrice] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [location, setLocation] = useState(LOCATION_OPTIONS[0]);
+  const [university, setUniversity] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -50,6 +51,7 @@ export default function EditListingScreen() {
         setPrice(String(data.price ?? ""));
         setCategory(CATEGORIES.includes(data.category) ? data.category : "Other");
         setLocation(LOCATION_OPTIONS.includes(data.location) ? data.location : LOCATION_OPTIONS[0]);
+        setUniversity(String(data.university || ""));
       } catch (error: any) {
         Alert.alert("Could not load listing", error?.message || "Please try again.");
         router.back();
@@ -76,6 +78,7 @@ export default function EditListingScreen() {
         price: parsedPrice,
         category,
         location,
+        university: university.trim() || null,
         updatedAt: serverTimestamp(),
       });
       Alert.alert("Listing updated", "Your changes have been saved. If this item was inspected, changing its details may remove the INSPECTED badge until it is inspected again.");
@@ -115,6 +118,8 @@ export default function EditListingScreen() {
             {CATEGORIES.map((item) => <Picker.Item key={item} label={item} value={item} />)}
           </Picker>
         </View>
+        <Text style={{ color: Brand.color.onSurface, fontWeight: "700", marginTop: 16 }}>University (optional)</Text>
+        <TextInput value={university} onChangeText={setUniversity} maxLength={100} placeholder="e.g. UNAM, NUST or IUM" style={field} />
         <Text style={{ color: Brand.color.onSurface, fontWeight: "700", marginTop: 16 }}>Town</Text>
         <View style={{ marginTop: 7, backgroundColor: Brand.color.surfaceContainerLowest, borderRadius: 12, borderWidth: 1, borderColor: Brand.color.outline }}>
           <Picker selectedValue={location} onValueChange={setLocation}>

@@ -24,6 +24,7 @@ import {
   planWalletNotice,
 } from "./notifications";
 import { createFoodWorkflow } from "./foodWorkflow";
+import { createLookingFor } from "./lookingFor";
 import { cancelOpenInspectionsForProduct, createInspections, inspectionStillValid } from "./inspections";
 import { createTransactionWorkflow } from "./transactionWorkflow";
 import { createWalletAdmin } from "./walletAdmin";
@@ -43,6 +44,9 @@ export const submitFoodReview = foodWorkflow.submitFoodReview;
 
 const foodChat = createFoodChat(db);
 export const sendFoodMessage = foodChat.sendFoodMessage;
+
+const lookingFor = createLookingFor(db);
+export const respondToLookingFor = lookingFor.respondToLookingFor;
 
 const pushTokens = createPushTokens(db);
 export const registerPushToken = pushTokens.registerPushToken;

@@ -63,9 +63,11 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
 
     const sellerId = request.auth.uid;
     const requestId = typeof request.data?.requestId === "string" ? request.data.requestId.trim() : "";
+    const productId = typeof request.data?.productId === "string" ? request.data.productId.trim() : "";
     const message = typeof request.data?.message === "string" ? request.data.message.trim() : "";
 
     if (!requestId) throw new HttpsError("invalid-argument", "Request ID is required.");
+    if (!productId) throw new HttpsError("invalid-argument", "Choose one of your active listings to send with your response.");
     if (!message) throw new HttpsError("invalid-argument", "Write a response first.");
     if (message.length > MAX_RESPONSE_LENGTH) {
       throw new HttpsError("invalid-argument", `Responses can be up to ${MAX_RESPONSE_LENGTH} characters.`);
@@ -75,6 +77,7 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
     }
 
     const requestRef = db.collection("lookingForRequests").doc(requestId);
+    const productRef = db.collection("products").doc(productId);
     // One response per seller per request makes retries safe and prevents spam.
     const responseRef = db.collection("lookingForResponses").doc(`${requestId}_${sellerId}`);
     let requesterId = "";
@@ -82,10 +85,11 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
     let created = false;
 
     await db.runTransaction(async (tx) => {
-      const [requestSnap, existingResponse, sellerProfile] = await Promise.all([
+      const [requestSnap, existingResponse, sellerProfile, productSnap] = await Promise.all([
         tx.get(requestRef),
         tx.get(responseRef),
         tx.get(db.collection("users").doc(sellerId)),
+        tx.get(productRef),
       ]);
 
       if (!requestSnap.exists) throw new HttpsError("not-found", "This Looking For request no longer exists.");
@@ -96,6 +100,11 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
       if (!requesterId) throw new HttpsError("failed-precondition", "This request is missing its owner.");
       if (requesterId === sellerId) throw new HttpsError("permission-denied", "You cannot respond to your own request.");
       if (lookingFor.status !== "open") throw new HttpsError("failed-precondition", "This request is closed.");
+      if (!productSnap.exists) throw new HttpsError("not-found", "The selected listing no longer exists.");
+      const product = productSnap.data()!;
+      if (product.sellerId !== sellerId || product.status !== "active" || product.reservedTransactionId) {
+        throw new HttpsError("failed-precondition", "Choose an active listing that belongs to your account and is not reserved.");
+      }
       if (existingResponse.exists) {
         created = false;
         return;
@@ -108,6 +117,9 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
         sellerId,
         sellerName,
         message,
+        productId,
+        productTitle: String(product.title || "Zama listing").slice(0, 120),
+        productPrice: Number(product.price || 0),
         createdAt: Date.now(),
       });
       created = true;

@@ -144,8 +144,8 @@ export default function AdminDashboardScreen() {
           <AdminLink title="Listings" subtitle="Review active and inactive product listings" route="/admin/listings" icon="pricetags-outline" />
           <AdminLink title="EFT payments & refunds" subtitle="Review proof of payment and refund requests" route="/admin/eft-review" icon="card-outline" />
           <AdminLink title="Wallets & payouts" subtitle="Review balances, commission and seller payouts" route="/admin/wallets" icon="wallet-outline" />
-          <AdminLink title="Inspections" subtitle="Manage inspection requests and assignments" route="/admin/inspections" icon="clipboard-check" />
-          <AdminLink title="Zama Agents" subtitle="Manage agents and town assignments" route="/admin/agents" icon="shield-check" />
+          <AdminLink title="Inspections" subtitle="Manage inspection requests and assignments" route="/admin/inspections" icon="clipboard-outline" />
+          <AdminLink title="Zama Agents" subtitle="Manage agents and town assignments" route="/admin/agents" icon="shield-checkmark-outline" />
         </View>
         <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant, fontSize: 12, lineHeight: 18 }}>
           User, listing and report screens are review-only. Account suspension, listing removal and report resolution require server-side moderation actions before they can be performed from this dashboard.

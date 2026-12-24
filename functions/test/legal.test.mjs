@@ -53,7 +53,7 @@ test("all policies referenced by the Terms are available in the app", () => {
   assert.match(source, /"community-guidelines":\s*\{/);
   assert.match(source, /const REFUND_DISPUTE_POLICY =/);
   assert.match(source, /const COMMUNITY_GUIDELINES =/);
-  assert.match(source, /No period of time, including any dispute or waiting period/);
+  assert.match(source, /No waiting period, expiry or passage of time automatically releases funds/);
   assert.match(source, /Zama does not receive or hold the cash/);
   assert.match(source, /fee for an inspection that has been completed is non-refundable/);
   assert.match(source, /Do not publish personal phone numbers, email addresses/);

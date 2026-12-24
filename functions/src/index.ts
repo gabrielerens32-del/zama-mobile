@@ -497,16 +497,46 @@ export const deleteAccount = onCall(async (request) => {
   try {
     // Remove both marketplace and food listings owned by this account. Keep
     // completed order/transaction records for accounting and dispute history.
-    const [productsSnap, foodsSnap] = await Promise.all([
+    const [
+      productsSnap,
+      foodsSnap,
+      requestsSnap,
+      sentResponsesSnap,
+      receivedResponsesSnap,
+      notificationsSnap,
+      pushTokensSnap,
+    ] = await Promise.all([
       db.collection("products").where("sellerId", "==", uid).get(),
       db.collection("foods").where("sellerId", "==", uid).get(),
+      db.collection("lookingForRequests").where("requesterId", "==", uid).get(),
+      db.collection("lookingForResponses").where("sellerId", "==", uid).get(),
+      db.collection("lookingForResponses").where("requesterId", "==", uid).get(),
+      db.collection("notifications").where("userId", "==", uid).get(),
+      db.collection("pushTokens").where("userId", "==", uid).get(),
     ]);
 
+    // Remove responses to requests owned by this user as well as responses
+    // they sent to other users. Preserve completed transaction/order records.
+    const responseRefs = new Map<string, FirebaseFirestore.DocumentReference>();
+    for (const response of [...sentResponsesSnap.docs, ...receivedResponsesSnap.docs]) {
+      responseRefs.set(response.ref.path, response.ref);
+    }
+    for (const requestDoc of requestsSnap.docs) {
+      const responses = await db.collection("lookingForResponses")
+        .where("requestId", "==", requestDoc.id)
+        .get();
+      for (const response of responses.docs) responseRefs.set(response.ref.path, response.ref);
+    }
+
     // Firestore batches are limited to 500 writes. Use smaller chunks so an
-    // account with many listings can still be deleted safely.
+    // account with many listings and notifications can still be deleted safely.
     const listingRefs = [
       ...productsSnap.docs.map((item) => item.ref),
       ...foodsSnap.docs.map((item) => item.ref),
+      ...requestsSnap.docs.map((item) => item.ref),
+      ...responseRefs.values(),
+      ...notificationsSnap.docs.map((item) => item.ref),
+      ...pushTokensSnap.docs.map((item) => item.ref),
     ];
     for (let index = 0; index < listingRefs.length; index += 400) {
       const batch = db.batch();

@@ -139,7 +139,7 @@ This section records the current implementation on `fix/food-and-cash-hardening`
 - ✅ Looking For: registered buyers can post requests; sellers can respond once per request with a message and an active listing they own; responses are server-written, contact details are blocked, and the requester receives an in-app/push notification with a link to the offered listing.
 - ✅ Marketplace filters for town, optional university, and minimum/maximum price. University is optional and does not restrict marketplace access.
 - ✅ Optional university field on product listings.
-- ✅ Expo owner, Android package and EAS project ID are now declared in `app.json`; Android development/preview/production profiles are in `eas.json`.
+- ✅ Expo owner, existing Android package and EAS project ID are declared in `app.json`; Android development/preview/production profiles in `eas.json` pin Node 24.12.0. Cloud Functions also target Node 24.
 
 ### Still required before a public launch
 

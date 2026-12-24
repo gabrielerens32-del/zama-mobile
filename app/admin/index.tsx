@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { collection, doc, getCountFromServer, getDoc, query, where } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 import { Brand } from "../../constants/brand";
@@ -53,7 +53,7 @@ export default function AdminDashboardScreen() {
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<Stats>(EMPTY);
 
-  const loadStats = async () => {
+  const loadStats = useCallback(async () => {
     if (!user || user.isAnonymous) return;
     try {
       setLoading(true);
@@ -78,7 +78,7 @@ export default function AdminDashboardScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.uid]);
 
   useEffect(() => {
     let active = true;
@@ -104,7 +104,7 @@ export default function AdminDashboardScreen() {
     };
     void verify();
     return () => { active = false; };
-  }, [user?.uid]);
+  }, [user?.uid, loadStats]);
 
   if (checking || loading && !authorized) {
     return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: Brand.color.background }}><ActivityIndicator size="large" color={Brand.color.primary} /></View>;

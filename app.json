@@ -16,7 +16,8 @@
         "monochromeImage": "./assets/images/zama-monochrome-icon.png",
         "backgroundColor": "#0a0a0a"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.shapha.zamamobile"
     },
     "web": {
       "output": "static",
@@ -67,6 +68,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "shapha",
+    "extra": {
+      "eas": {
+        "projectId": "faa4fe1a-b96d-46b6-8a39-8596d37fe02c"
+      }
     }
   }
 }

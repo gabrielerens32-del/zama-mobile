@@ -684,3 +684,13 @@ test("Looking For responses are visible only to the requester and responding sel
 test("unlisted collections remain denied", async () => {
   await assertFails(getDoc(doc(dbFor("buyer-1"), "privateInternalData", "secret")));
 });
+
+test("food sellers cannot add public phone numbers to listings after creation", async () => {
+  const sellerDb = dbFor("seller-1");
+  await assertFails(updateDoc(doc(sellerDb, "foods", "food-1"), {
+    sellerPhone: "+264811234567",
+  }));
+  await assertSucceeds(updateDoc(doc(sellerDb, "foods", "food-1"), {
+    description: "Freshly prepared today",
+  }));
+});

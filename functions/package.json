@@ -10,7 +10,7 @@
     "test": "npm run build && node --test \"test/*.test.mjs\""
   },
   "engines": {
-    "node": "22"
+    "node": "24"
   },
   "dependencies": {
     "cors": "^2.8.5",

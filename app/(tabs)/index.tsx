@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { Picker } from "@react-native-picker/picker";
 import { useRouter } from "expo-router";
 import {
   collection,
@@ -24,6 +25,7 @@ import {
 import InspectionBadge from "../../components/InspectionBadge";
 import ZamaLogo from "../../components/ZamaLogo";
 import { Brand } from "../../constants/brand";
+import { LOCATION_OPTIONS } from "../../constants/locations";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
 
@@ -34,6 +36,7 @@ type Product = {
   price: number;
   category: string;
   location: string;
+  university?: string;
   images?: string[];
   status?: string;
   sellerId?: string;
@@ -74,6 +77,11 @@ export default function MarketplaceScreen() {
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [filtersVisible, setFiltersVisible] = useState(false);
+  const [selectedLocation, setSelectedLocation] = useState("All");
+  const [universityFilter, setUniversityFilter] = useState("");
+  const [minimumPrice, setMinimumPrice] = useState("");
+  const [maximumPrice, setMaximumPrice] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [userLocation, setUserLocation] = useState<string | null>(null);
@@ -159,10 +167,18 @@ export default function MarketplaceScreen() {
         item.title?.toLowerCase().includes(q) ||
         item.description?.toLowerCase().includes(q) ||
         item.location?.toLowerCase().includes(q);
+      const matchesLocation = selectedLocation === "All" || item.location === selectedLocation;
+      const universityQuery = universityFilter.trim().toLowerCase();
+      const matchesUniversity = !universityQuery || (item.university || "").toLowerCase().includes(universityQuery);
+      const price = Number(item.price || 0);
+      const min = minimumPrice.trim() ? Number(minimumPrice) : null;
+      const max = maximumPrice.trim() ? Number(maximumPrice) : null;
+      const matchesMinimum = min === null || !Number.isFinite(min) || price >= min;
+      const matchesMaximum = max === null || !Number.isFinite(max) || price <= max;
 
-      return matchesCategory && matchesSearch;
+      return matchesCategory && matchesSearch && matchesLocation && matchesUniversity && matchesMinimum && matchesMaximum;
     });
-  }, [products, search, selectedCategory]);
+  }, [products, search, selectedCategory, selectedLocation, universityFilter, minimumPrice, maximumPrice]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -391,6 +407,45 @@ export default function MarketplaceScreen() {
             style={{ flex: 1, marginLeft: 10, color: Brand.color.onSurface }}
           />
         </View>
+      </View>
+
+      <View style={{ paddingHorizontal: Brand.spacing.containerMargin, paddingBottom: 12 }}>
+        <TouchableOpacity
+          onPress={() => setFiltersVisible((visible) => !visible)}
+          style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: Brand.radius.full, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: Brand.color.surfaceContainerLowest }}
+        >
+          <Ionicons name="options-outline" size={17} color={Brand.color.onSurface} />
+          <Text style={{ marginLeft: 7, color: Brand.color.onSurface, fontWeight: "700" }}>Filters</Text>
+          <Ionicons name={filtersVisible ? "chevron-up" : "chevron-down"} size={16} color={Brand.color.onSurfaceVariant} style={{ marginLeft: 6 }} />
+        </TouchableOpacity>
+        {filtersVisible && (
+          <View style={{ marginTop: 10, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: Brand.color.outlineVariant, backgroundColor: Brand.color.surfaceContainerLowest }}>
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700", marginBottom: 6 }}>Town</Text>
+            <View style={{ borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: 10, overflow: "hidden" }}>
+              <Picker selectedValue={selectedLocation} onValueChange={setSelectedLocation}>
+                <Picker.Item label="All towns" value="All" />
+                {LOCATION_OPTIONS.map((town) => <Picker.Item key={town} label={town} value={town} />)}
+              </Picker>
+            </View>
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700", marginTop: 12, marginBottom: 6 }}>University (optional)</Text>
+            <TextInput
+              value={universityFilter}
+              onChangeText={setUniversityFilter}
+              placeholder="e.g. UNAM, NUST or IUM"
+              placeholderTextColor={Brand.color.outline}
+              autoCapitalize="words"
+              style={{ borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: 10, paddingHorizontal: 12, height: 44, color: Brand.color.onSurface }}
+            />
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700", marginTop: 12, marginBottom: 6 }}>Price range (N$)</Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <TextInput value={minimumPrice} onChangeText={setMinimumPrice} keyboardType="decimal-pad" placeholder="Minimum" placeholderTextColor={Brand.color.outline} style={{ flex: 1, borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: 10, paddingHorizontal: 12, height: 44, color: Brand.color.onSurface }} />
+              <TextInput value={maximumPrice} onChangeText={setMaximumPrice} keyboardType="decimal-pad" placeholder="Maximum" placeholderTextColor={Brand.color.outline} style={{ flex: 1, borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: 10, paddingHorizontal: 12, height: 44, color: Brand.color.onSurface }} />
+            </View>
+            <TouchableOpacity onPress={() => { setSelectedLocation("All"); setUniversityFilter(""); setMinimumPrice(""); setMaximumPrice(""); }} style={{ alignSelf: "flex-end", paddingVertical: 10, paddingHorizontal: 4 }}>
+              <Text style={{ color: Brand.color.primary, fontWeight: "800" }}>Clear filters</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
       {/* Categories */}

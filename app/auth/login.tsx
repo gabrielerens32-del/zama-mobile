@@ -29,11 +29,12 @@ export default function Login() {
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
 
-  const fullPhoneNumber = `${COUNTRY_CODE}${phone.replace(/^0+/, "").trim()}`;
+  const normalizedPhone = phone.replace(/\D/g, "").replace(/^0+/, "");
+  const fullPhoneNumber = `${COUNTRY_CODE}${normalizedPhone}`;
 
   const handleGetOtp = async () => {
-    if (!phone.trim()) {
-      alert("Enter your phone number");
+    if (normalizedPhone.length !== 9) {
+      alert("Enter a valid Namibian mobile number, for example 81 000 0000.");
       return;
     }
 

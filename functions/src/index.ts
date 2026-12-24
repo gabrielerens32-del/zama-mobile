@@ -2,7 +2,7 @@ import cors from "cors";
 import * as crypto from "crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, type DocumentReference, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import * as functions from "firebase-functions";
 import { defineSecret } from "firebase-functions/params";
@@ -537,15 +537,15 @@ export const deleteAccount = onCall(async (request) => {
       db.collection("agents").doc(uid).get(),
     ]);
 
-    const transactionDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    const transactionDocs = new Map<string, QueryDocumentSnapshot>();
     for (const item of [...buyerTransactionsSnap.docs, ...sellerTransactionsSnap.docs]) {
       transactionDocs.set(item.ref.path, item);
     }
-    const foodOrderDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    const foodOrderDocs = new Map<string, QueryDocumentSnapshot>();
     for (const item of [...buyerFoodOrdersSnap.docs, ...sellerFoodOrdersSnap.docs]) {
       foodOrderDocs.set(item.ref.path, item);
     }
-    const inspectionDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    const inspectionDocs = new Map<string, QueryDocumentSnapshot>();
     for (const item of [
       ...requesterInspectionsSnap.docs,
       ...sellerInspectionsSnap.docs,

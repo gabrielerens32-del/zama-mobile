@@ -28,6 +28,9 @@
     },
     "ui": {
       "enabled": false
+    },
+    "storage": {
+      "port": 9199
     }
   }
 }

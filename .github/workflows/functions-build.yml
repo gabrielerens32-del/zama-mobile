@@ -11,6 +11,8 @@ on:
       - "firebase.json"
       - "package.json"
       - "package-lock.json"
+      - "app.json"
+      - "eas.json"
       - "tests/**"
       - "app/**"
       - "components/**"

@@ -600,7 +600,8 @@ test("Looking For requests are readable by signed-in users and writable only by 
   await assertFails(getDoc(doc(guestDb, "lookingForRequests", "request-1")));
   await assertFails(getDoc(doc(signedOutDb(), "lookingForRequests", "request-1")));
 
-  await assertSucceeds(setDoc(doc(buyerDb, "lookingForRequests", "request-new"), {
+  // Requests are created only by the server callable, never by client writes.
+  await assertFails(setDoc(doc(buyerDb, "lookingForRequests", "request-new"), {
     requesterId: "buyer-1",
     requesterName: "Buyer One",
     title: "Dining table",

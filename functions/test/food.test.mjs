@@ -268,30 +268,22 @@ test("food has zero commission even on smaller orders", async () => {
   assert.equal(db.read(`commissionReceivables/food_${id}`), undefined);
 });
 
-test("a food order cannot be delivered twice, so its commission cannot be charged twice", async () => {
+test("a food order cannot be delivered twice or create a second sales entry", async () => {
   const id = await newOrder(1);
   await deliver(id);
   await assertCode(move("seller-1", id, "Delivered"), "failed-precondition");
-  assert.equal(wallet().debtCents, 225);
+  assert.equal(wallet().debtCents, 0);
+  assert.equal(wallet().totalSalesCents, 4500);
+  assert.equal([...db.entries()].filter(([path]) => path === `walletLedger/foodsale_${id}`).length, 1);
 });
 
-test("a food commission is taken from the seller's balance when they have one", async () => {
+test("a commission-free food sale never reduces the seller's existing balance", async () => {
   db.seed("sellerWallets/seller-1", { sellerId: "seller-1", balanceCents: 1000, pendingCents: 0, debtCents: 0, totalSalesCents: 0 });
   const id = await newOrder(2);
   await deliver(id);
 
   assert.equal(wallet().debtCents, 0);
-  assert.equal(wallet().balanceCents, 1000 - 450);
-  assert.equal(db.read(`commissionReceivables/food_${id}`).open, false);
-});
-
-test("a seller pays a food commission through the same admin payment as any other", async () => {
-  db.seed("users/admin-1", { isAdmin: true });
-  const walletAdmin = createWalletAdmin(db).manageWallet;
-  const id = await newOrder(2);
-  await deliver(id);
-
-  await run(walletAdmin, "admin-1", { action: "recordDebtPayment", sellerId: "seller-1", amount: 4.5, reference: "EFT-5", requestId: "food-pay-0001" });
-  assert.equal(wallet().debtCents, 0);
-  assert.equal(db.read(`commissionReceivables/food_${id}`).open, false);
+  assert.equal(wallet().balanceCents, 1000);
+  assert.equal(wallet().totalSalesCents, 9000);
+  assert.equal(db.read(`commissionReceivables/food_${id}`), undefined);
 });

@@ -37,8 +37,8 @@ beforeEach(async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "users", "admin-1"), { isAdmin: true, verified: true });
-    await setDoc(doc(db, "users", "buyer-1"), { isAdmin: false, verified: false });
-    await setDoc(doc(db, "users", "seller-1"), { isAdmin: false, verified: false });
+    await setDoc(doc(db, "users", "buyer-1"), { isAdmin: false, verified: false, fullName: "Buyer One" });
+    await setDoc(doc(db, "users", "seller-1"), { isAdmin: false, verified: false, fullName: "Seller One" });
     await setDoc(doc(db, "users", "outsider-1"), { isAdmin: false, verified: false });
     await setDoc(doc(db, "transactions", "tx-1"), {
       buyerId: "buyer-1",
@@ -113,6 +113,27 @@ beforeEach(async () => {
     await setDoc(doc(db, "transactionMeetupSecrets", "tx-1"), {
       qrToken: "private-test-token",
       meetupPin: "1234",
+    });
+    await setDoc(doc(db, "lookingForRequests", "request-1"), {
+      requesterId: "buyer-1",
+      requesterName: "Buyer One",
+      title: "Used laptop",
+      description: "Looking for a working laptop.",
+      category: "Laptops",
+      location: "Walvis Bay",
+      university: null,
+      maxPrice: 5000,
+      status: "open",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await setDoc(doc(db, "lookingForResponses", "response-1"), {
+      requestId: "request-1",
+      requesterId: "buyer-1",
+      sellerId: "seller-1",
+      sellerName: "Seller One",
+      message: "I have one available.",
+      createdAt: 1,
     });
   });
 });
@@ -565,6 +586,98 @@ test("food order queries must be limited to the signed-in participant", async ()
   await assertFails(
     getDocs(query(collection(buyerDb, "foodOrders"), where("buyerId", "==", "seller-1")))
   );
+});
+
+test("Looking For requests are readable by signed-in users and writable only by their owner", async () => {
+  const buyerDb = dbFor("buyer-1");
+  const sellerDb = dbFor("seller-1");
+  const guestDb = testEnv.authenticatedContext("guest-1", {
+    firebase: { sign_in_provider: "anonymous" },
+  }).firestore();
+
+  await assertSucceeds(getDoc(doc(buyerDb, "lookingForRequests", "request-1")));
+  await assertSucceeds(getDoc(doc(sellerDb, "lookingForRequests", "request-1")));
+  await assertFails(getDoc(doc(guestDb, "lookingForRequests", "request-1")));
+  await assertFails(getDoc(doc(signedOutDb(), "lookingForRequests", "request-1")));
+
+  await assertSucceeds(setDoc(doc(buyerDb, "lookingForRequests", "request-new"), {
+    requesterId: "buyer-1",
+    requesterName: "Buyer One",
+    title: "Dining table",
+    description: "A used dining table in good condition.",
+    category: "Furniture",
+    location: "Walvis Bay",
+    university: null,
+    maxPrice: 2500,
+    status: "open",
+    createdAt: 2,
+    updatedAt: 2,
+  }));
+  await assertFails(setDoc(doc(sellerDb, "lookingForRequests", "forged-request"), {
+    requesterId: "buyer-1",
+    requesterName: "Buyer One",
+    title: "Forged",
+    description: "Not mine.",
+    category: "Other",
+    location: "Windhoek",
+    university: null,
+    maxPrice: null,
+    status: "open",
+    createdAt: 2,
+    updatedAt: 2,
+  }));
+  await assertFails(setDoc(doc(buyerDb, "lookingForRequests", "fake-name"), {
+    requesterId: "buyer-1",
+    requesterName: "Someone Else",
+    title: "Forged",
+    description: "Not my name.",
+    category: "Other",
+    location: "Windhoek",
+    university: null,
+    maxPrice: null,
+    status: "open",
+    createdAt: 2,
+    updatedAt: 2,
+  }));
+
+  await assertSucceeds(updateDoc(doc(buyerDb, "lookingForRequests", "request-1"), { status: "closed", updatedAt: 2 }));
+  await assertFails(updateDoc(doc(sellerDb, "lookingForRequests", "request-1"), { status: "closed", updatedAt: 2 }));
+  await assertSucceeds(deleteDoc(doc(buyerDb, "lookingForRequests", "request-1")));
+  await assertFails(deleteDoc(doc(sellerDb, "lookingForRequests", "request-1")));
+});
+
+test("Looking For responses are visible only to the requester and responding seller", async () => {
+  const buyerDb = dbFor("buyer-1");
+  const sellerDb = dbFor("seller-1");
+  const outsiderDb = dbFor("outsider-1");
+
+  await assertSucceeds(getDoc(doc(buyerDb, "lookingForResponses", "response-1")));
+  await assertSucceeds(getDoc(doc(sellerDb, "lookingForResponses", "response-1")));
+  await assertFails(getDoc(doc(outsiderDb, "lookingForResponses", "response-1")));
+
+  await assertSucceeds(getDocs(query(
+    collection(buyerDb, "lookingForResponses"),
+    where("requestId", "==", "request-1"),
+    where("requesterId", "==", "buyer-1"),
+    orderBy("createdAt", "desc")
+  )));
+  await assertSucceeds(getDocs(query(
+    collection(sellerDb, "lookingForResponses"),
+    where("requestId", "==", "request-1"),
+    where("sellerId", "==", "seller-1"),
+    orderBy("createdAt", "desc")
+  )));
+  await assertFails(getDocs(query(
+    collection(outsiderDb, "lookingForResponses"),
+    where("requestId", "==", "request-1")
+  )));
+
+  await assertFails(setDoc(doc(sellerDb, "lookingForResponses", "forged"), {
+    requestId: "request-1",
+    requesterId: "buyer-1",
+    sellerId: "seller-1",
+    message: "I have one.",
+  }));
 });
 
 test("unlisted collections remain denied", async () => {

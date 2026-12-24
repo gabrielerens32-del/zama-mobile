@@ -1,6 +1,5 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -10,27 +9,14 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { db } from "../../lib/firebase";
-
-type TransactionLike = {
-  id: string;
-  productId?: string;
-  qrCodeValue?: string | null;
-  qrExpiresAt?: number | null;
-  status?: string;
-  meetupStatus?: string;
-};
+import { runTransactionAction } from "../../lib/transactionActions";
+import { Brand } from "../../constants/brand";
 
 export default function ScannerScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id: string; expected?: string }>();
+  const params = useLocalSearchParams<{ id: string }>();
 
   const transactionId = useMemo(() => String(params.id || ""), [params.id]);
-  const expectedValue = useMemo(
-    () => (params.expected ? String(params.expected) : ""),
-    [params.expected]
-  );
-
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [manualValue, setManualValue] = useState("");
@@ -42,31 +28,21 @@ export default function ScannerScreen() {
       return;
     }
 
-    if (!expectedValue) {
-      Alert.alert(
-        "Missing QR value",
-        "No expected QR value was provided for this scanner session."
-      );
-      return;
-    }
-
-    if (scannedValue.trim() !== expectedValue.trim()) {
-      Alert.alert("Invalid QR", "This QR does not match the expected meetup code.");
+    if (!scannedValue.trim()) {
+      Alert.alert("Invalid QR", "No meetup QR value was provided.");
       return;
     }
 
     try {
       setSubmitting(true);
 
-      const transactionRef = doc(db, "transactions", transactionId);
-
-      await updateDoc(transactionRef, {
-        status: "completed",
-        meetupStatus: "done",
-        escrowStatus: "ready_to_release",
-        lastActionBy: "buyer",
-        updatedAt: serverTimestamp(),
-      });
+      // A scanned QR starts with ZAMAQR-; anything else is a typed PIN.
+      const code = scannedValue.trim();
+      await runTransactionAction(
+        "completeMeetup",
+        transactionId,
+        code.startsWith("ZAMAQR-") ? { qrValue: code } : { pin: code }
+      );
 
       Alert.alert("Success", "Meetup completed successfully.", [
         {
@@ -79,8 +55,8 @@ export default function ScannerScreen() {
           },
         },
       ]);
-    } catch {
-      Alert.alert("Error", "Could not complete meetup.");
+    } catch (error: any) {
+      Alert.alert("Error", error?.message || "Could not complete meetup.");
     } finally {
       setSubmitting(false);
     }
@@ -103,19 +79,12 @@ export default function ScannerScreen() {
       return;
     }
 
-    if (data.trim() !== expectedValue.trim()) {
-      Alert.alert("Invalid QR", "This QR does not match the expected meetup code.", [
-        { text: "Try Again", onPress: () => setScanned(false) },
-      ]);
-      return;
-    }
-
     await completeMeetupLocally(data.trim());
   };
 
   const handleManualComplete = async () => {
     if (!manualValue.trim()) {
-      Alert.alert("Missing value", "Please enter the seller QR value.");
+      Alert.alert("Missing value", "Please enter the buyer's PIN or QR value.");
       return;
     }
 
@@ -127,14 +96,14 @@ export default function ScannerScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#0f172a",
+          backgroundColor: Brand.color.onSurface,
           alignItems: "center",
           justifyContent: "center",
           padding: 24,
         }}
       >
-        <ActivityIndicator size="large" color="#fff" />
-        <Text style={{ color: "#fff", marginTop: 12 }}>
+        <ActivityIndicator size="large" color={Brand.color.surfaceContainerLowest} />
+        <Text style={{ color: Brand.color.surfaceContainerLowest, marginTop: 12 }}>
           Checking camera permission...
         </Text>
       </View>
@@ -146,14 +115,14 @@ export default function ScannerScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#0f172a",
+          backgroundColor: Brand.color.onSurface,
           padding: 24,
           justifyContent: "center",
         }}
       >
         <Text
           style={{
-            color: "#fff",
+            color: Brand.color.surfaceContainerLowest,
             fontSize: 28,
             fontWeight: "800",
             textAlign: "center",
@@ -164,13 +133,13 @@ export default function ScannerScreen() {
 
         <Text
           style={{
-            color: "#cbd5e1",
+            color: Brand.color.outlineVariant,
             marginTop: 12,
             textAlign: "center",
             lineHeight: 22,
           }}
         >
-          Allow camera access so the buyer can scan the seller meetup QR code.
+          Allow camera access so you can scan the QR code on the buyer's phone.
         </Text>
 
         <TouchableOpacity
@@ -179,12 +148,12 @@ export default function ScannerScreen() {
             marginTop: 24,
             height: 54,
             borderRadius: 16,
-            backgroundColor: "#2563eb",
+            backgroundColor: Brand.color.primary,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "800", fontSize: 16 }}>
             Grant Camera Permission
           </Text>
         </TouchableOpacity>
@@ -195,12 +164,12 @@ export default function ScannerScreen() {
             marginTop: 12,
             height: 50,
             borderRadius: 16,
-            backgroundColor: "#1e293b",
+            backgroundColor: Brand.color.onSurface,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
             Go Back
           </Text>
         </TouchableOpacity>
@@ -209,7 +178,7 @@ export default function ScannerScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#0f172a" }}>
+    <View style={{ flex: 1, backgroundColor: Brand.color.onSurface }}>
       <View
         style={{
           paddingTop: 60,
@@ -219,7 +188,7 @@ export default function ScannerScreen() {
       >
         <Text
           style={{
-            color: "#fff",
+            color: Brand.color.surfaceContainerLowest,
             fontSize: 28,
             fontWeight: "800",
           }}
@@ -229,12 +198,12 @@ export default function ScannerScreen() {
 
         <Text
           style={{
-            color: "#cbd5e1",
+            color: Brand.color.outlineVariant,
             marginTop: 8,
             lineHeight: 20,
           }}
         >
-          Buyer should scan the seller QR code in person to complete the deal.
+          Scan the QR code on the buyer's phone to complete the deal. Only ask for it once you have handed over the item.
         </Text>
       </View>
 
@@ -244,9 +213,9 @@ export default function ScannerScreen() {
           borderRadius: 24,
           overflow: "hidden",
           borderWidth: 2,
-          borderColor: "#334155",
+          borderColor: Brand.color.onSurfaceVariant,
           height: 340,
-          backgroundColor: "#000",
+          backgroundColor: Brand.color.onSurface,
         }}
       >
         <CameraView
@@ -263,39 +232,39 @@ export default function ScannerScreen() {
         style={{
           marginTop: 18,
           marginHorizontal: 20,
-          backgroundColor: "#111827",
+          backgroundColor: Brand.color.onSurface,
           borderRadius: 20,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#1f2937",
+          borderColor: Brand.color.onSurface,
         }}
       >
-        <Text style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}>
+        <Text style={{ color: Brand.color.surfaceContainerLowest, fontSize: 18, fontWeight: "700" }}>
           Manual fallback
         </Text>
 
         <Text
           style={{
-            color: "#94a3b8",
+            color: Brand.color.outline,
             marginTop: 8,
             lineHeight: 20,
           }}
         >
-          If the camera cannot scan, paste or type the seller QR value below.
+          If the camera cannot scan, type the buyer's 4-digit PIN below.
         </Text>
 
         <TextInput
           value={manualValue}
           onChangeText={setManualValue}
-          placeholder="Enter seller QR value"
-          placeholderTextColor="#64748b"
+          placeholder="Buyer PIN or QR value"
+          placeholderTextColor={Brand.color.onSurfaceVariant}
           style={{
             marginTop: 14,
             height: 52,
             borderRadius: 14,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             paddingHorizontal: 14,
-            color: "#0f172a",
+            color: Brand.color.onSurface,
           }}
         />
 
@@ -306,13 +275,13 @@ export default function ScannerScreen() {
             marginTop: 14,
             height: 52,
             borderRadius: 14,
-            backgroundColor: "#16a34a",
+            backgroundColor: Brand.color.success,
             alignItems: "center",
             justifyContent: "center",
             opacity: submitting ? 0.7 : 1,
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "800", fontSize: 16 }}>
             {submitting ? "Completing..." : "Complete Meetup"}
           </Text>
         </TouchableOpacity>
@@ -323,12 +292,12 @@ export default function ScannerScreen() {
             marginTop: 12,
             height: 48,
             borderRadius: 14,
-            backgroundColor: "#2563eb",
+            backgroundColor: Brand.color.primary,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
             Scan Again
           </Text>
         </TouchableOpacity>
@@ -339,12 +308,12 @@ export default function ScannerScreen() {
             marginTop: 12,
             height: 48,
             borderRadius: 14,
-            backgroundColor: "#1f2937",
+            backgroundColor: Brand.color.onSurface,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+          <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
             Back to Transaction
           </Text>
         </TouchableOpacity>

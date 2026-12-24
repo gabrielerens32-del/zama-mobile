@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { Brand } from "../../constants/brand";
 import { useAuth } from "../../context/AuthContext";
+import { useRoles } from "../../hooks/useRoles";
 import { db, functions } from "../../lib/firebase";
 import { uploadImageAsync } from "../../lib/uploadImage";
 
@@ -30,6 +31,7 @@ type UserProfile = {
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { isAdmin, isAgent } = useRoles();
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,6 +46,7 @@ export default function ProfileScreen() {
   useEffect(() => {
     const loadProfile = async () => {
       if (!user || user.isAnonymous) {
+        setProfile(null);
         setLoading(false);
         return;
       }
@@ -173,6 +176,31 @@ export default function ProfileScreen() {
     );
   }
 
+  if (user?.isAnonymous) {
+    return (
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 60 }}>
+        <Text style={styles.title}>Your Zama Profile</Text>
+        <View style={styles.card}>
+          <View style={{ alignItems: "center" }}>
+            <View style={[styles.avatar, styles.avatarPlaceholder]}>
+              <Ionicons name="person-outline" size={36} color={Brand.color.onSurfaceVariant} />
+            </View>
+            <Text style={styles.name}>Browsing as a guest</Text>
+            <Text style={[styles.subtle, { textAlign: "center", marginTop: 8 }]}>
+              You can explore listings without an account. Sign in with your Namibian phone number to sell, make offers, manage transactions and use your profile.
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => router.push("/auth/login")}
+          >
+            <Text style={styles.primaryButtonText}>Sign in or create account</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 60 }}>
       <Text style={styles.title}>Profile</Text>
@@ -204,19 +232,15 @@ export default function ProfileScreen() {
 
           {!editing ? (
             <>
-              <Text style={styles.name}>{user?.isAnonymous ? "Guest" : profile?.fullName || "-"}</Text>
-              <Text style={styles.subtle}>
-                {user?.isAnonymous ? "Browsing without an account" : user?.phoneNumber || "-"}
-              </Text>
+              <Text style={styles.name}>{profile?.fullName || "-"}</Text>
+              <Text style={styles.subtle}>{user?.phoneNumber || "-"}</Text>
               <View style={styles.locationRow}>
                 <Ionicons
                   name="location-outline"
                   size={14}
                   color={Brand.color.onSurfaceVariant}
                 />
-                <Text style={styles.subtle}>
-                  {profile?.location || (user?.isAnonymous ? "Marketplace guest" : "-")}
-                </Text>
+                <Text style={styles.subtle}>{profile?.location || "-"}</Text>
               </View>
             </>
           ) : (
@@ -239,14 +263,12 @@ export default function ProfileScreen() {
         </View>
 
         {!editing ? (
-          {!user?.isAnonymous && (
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={() => setEditing(true)}
-            >
-              <Text style={styles.primaryButtonText}>Edit Profile</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => setEditing(true)}
+          >
+            <Text style={styles.primaryButtonText}>Edit Profile</Text>
+          </TouchableOpacity>
         ) : (
           <View style={{ flexDirection: "row", gap: 10, marginTop: 20 }}>
             <TouchableOpacity
@@ -301,6 +323,36 @@ export default function ProfileScreen() {
         </View>
       </View>
 
+      {/* Wallet, plus agent and admin tools for those who have them */}
+      <Text style={styles.sectionHeader}>Zama tools</Text>
+      <View style={styles.card}>
+        {[
+          { label: "My wallet", route: "/seller-wallet", show: true },
+          { label: "Agent dashboard", route: "/agent", show: isAgent },
+          { label: "Admin Dashboard", route: "/admin", show: isAdmin },
+          { label: "Admin: Reports", route: "/admin/reports", show: isAdmin },
+          { label: "Admin: Users", route: "/admin/users", show: isAdmin },
+          { label: "Admin: Listings", route: "/admin/listings", show: isAdmin },
+          { label: "Admin: EFT payments & refunds", route: "/admin/eft-review", show: isAdmin },
+          { label: "Admin: Wallets & payouts", route: "/admin/wallets", show: isAdmin },
+          { label: "Admin: Inspections", route: "/admin/inspections", show: isAdmin },
+          { label: "Admin: Zama Agents", route: "/admin/agents", show: isAdmin },
+        ]
+          .filter((item) => item.show)
+          .map((item, index) => (
+            <View key={item.route}>
+              {index > 0 && <View style={styles.divider} />}
+              <TouchableOpacity
+                style={styles.row}
+                onPress={() => router.push(item.route as any)}
+              >
+                <Text style={styles.rowLabel}>{item.label}</Text>
+                <Ionicons name="chevron-forward" size={18} color={Brand.color.outline} />
+              </TouchableOpacity>
+            </View>
+          ))}
+      </View>
+
       {/* Support & legal */}
       <Text style={styles.sectionHeader}>About Zama</Text>
       <View style={styles.card}>
@@ -347,26 +399,43 @@ export default function ProfileScreen() {
           <Text style={styles.rowLabel}>Prohibited Items Policy</Text>
           <Ionicons name="chevron-forward" size={18} color={Brand.color.outline} />
         </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.row}
+          onPress={() => router.push("/legal/refund-dispute" as any)}
+        >
+          <Text style={styles.rowLabel}>Refund & Dispute Policy</Text>
+          <Ionicons name="chevron-forward" size={18} color={Brand.color.outline} />
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.row}
+          onPress={() => router.push("/legal/community-guidelines" as any)}
+        >
+          <Text style={styles.rowLabel}>Community Guidelines</Text>
+          <Ionicons name="chevron-forward" size={18} color={Brand.color.outline} />
+        </TouchableOpacity>
       </View>
 
-      {!user?.isAnonymous && (
-        <>
-          <TouchableOpacity style={styles.logout} onPress={handleLogout}>
-            <Text style={styles.logoutText}>Logout</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.deleteAccount}
-            onPress={handleDeleteAccount}
-            disabled={deleting}
-          >
-            {deleting ? (
-              <ActivityIndicator color={Brand.color.error} />
-            ) : (
-              <Text style={styles.deleteAccountText}>Delete Account</Text>
-            )}
-          </TouchableOpacity>
-        </>
-      )}
+      <TouchableOpacity style={styles.logout} onPress={handleLogout}>
+        <Text style={styles.logoutText}>Logout</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.deleteAccount}
+        onPress={handleDeleteAccount}
+        disabled={deleting}
+      >
+        {deleting ? (
+          <ActivityIndicator color={Brand.color.error} />
+        ) : (
+          <Text style={styles.deleteAccountText}>Delete Account</Text>
+        )}
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -393,7 +462,7 @@ const styles = StyleSheet.create({
     padding: 18,
     borderRadius: Brand.radius.xxl,
     marginBottom: 20,
-    shadowColor: "#000",
+    shadowColor: Brand.color.onSurface,
     shadowOpacity: 0.05,
     shadowRadius: 8,
   },

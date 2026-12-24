@@ -1,16 +1,142 @@
 import cors from "cors";
 import * as crypto from "crypto";
-import * as admin from "firebase-admin";
+import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue, getFirestore, type DocumentReference, type QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import * as functions from "firebase-functions";
 import { defineSecret } from "firebase-functions/params";
 import {
   onDocumentCreated,
+  onDocumentDeleted,
+  onDocumentUpdated,
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { createFoodChat } from "./foodChat";
+import {
+  createPushTokens,
+  notifyAdmins,
+  notifyUser,
+  planChatNotice,
+  planFoodOrderNotices,
+  planInspectionNotices,
+  planWalletNotice,
+} from "./notifications";
+import { createFoodWorkflow } from "./foodWorkflow";
+import { createLookingFor } from "./lookingFor";
+import { cancelOpenInspectionsForProduct, createInspections, inspectionStillValid } from "./inspections";
+import { createTransactionWorkflow } from "./transactionWorkflow";
+import { createWalletAdmin } from "./walletAdmin";
 
-admin.initializeApp();
-const db = admin.firestore();
+initializeApp();
+const db = getFirestore();
+
+const transactionWorkflow = createTransactionWorkflow(db);
+export const createMarketplaceTransaction = transactionWorkflow.createMarketplaceTransaction;
+export const manageTransaction = transactionWorkflow.manageTransaction;
+export const getMeetupCredentials = transactionWorkflow.getMeetupCredentials;
+
+const foodWorkflow = createFoodWorkflow(db);
+export const placeFoodOrder = foodWorkflow.placeFoodOrder;
+export const updateFoodOrderStatus = foodWorkflow.updateFoodOrderStatus;
+export const submitFoodReview = foodWorkflow.submitFoodReview;
+
+const foodChat = createFoodChat(db);
+export const sendFoodMessage = foodChat.sendFoodMessage;
+
+const lookingFor = createLookingFor(db);
+export const createLookingForRequest = lookingFor.createLookingForRequest;
+export const respondToLookingFor = lookingFor.respondToLookingFor;
+
+const pushTokens = createPushTokens(db);
+export const registerPushToken = pushTokens.registerPushToken;
+export const unregisterPushToken = pushTokens.unregisterPushToken;
+
+// Who hears about what is decided by the plan* functions in notifications.ts,
+// which are tested without Firebase. These triggers only deliver the result.
+export const onFoodOrderChanged = onDocumentWritten("foodOrders/{orderId}", async (event) => {
+  const after = event.data?.after?.data();
+  if (!after) return;
+  for (const planned of planFoodOrderNotices(event.data?.before?.data(), after, event.params.orderId)) {
+    await notifyUser(db, planned.userId, planned.notice);
+  }
+});
+
+export const onFoodMessageCreated = onDocumentCreated("foodOrders/{orderId}/messages/{messageId}", async (event) => {
+  const message = event.data?.data();
+  if (!message) return;
+  const order = await db.collection("foodOrders").doc(event.params.orderId).get();
+  if (!order.exists) return;
+  for (const planned of planChatNotice(order.data()!, message, event.params.orderId)) {
+    await notifyUser(db, planned.userId, planned.notice);
+  }
+});
+
+export const onInspectionChanged = onDocumentUpdated("inspections/{inspectionId}", async (event) => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  if (!before || !after) return;
+  const id = event.params.inspectionId;
+
+  for (const planned of planInspectionNotices(before, after, id)) {
+    await notifyUser(db, planned.userId, planned.notice);
+  }
+  if (before.reportStatus !== "submitted" && after.reportStatus === "submitted") {
+    await notifyAdmins(db, {
+      title: "Inspection report to review",
+      body: `${String(after.productTitle || "An item")} is waiting for your review.`,
+      type: "inspection",
+      relatedId: id,
+      route: `/inspection/${id}`,
+    });
+  }
+});
+
+export const onWalletEntryCreated = onDocumentCreated("walletLedger/{entryId}", async (event) => {
+  const entry = event.data?.data();
+  if (!entry) return;
+  for (const planned of planWalletNotice({ ...entry, id: event.params.entryId })) {
+    await notifyUser(db, planned.userId, planned.notice);
+  }
+});
+
+const walletAdmin = createWalletAdmin(db);
+export const manageWallet = walletAdmin.manageWallet;
+
+const inspections = createInspections(db);
+export const manageAgent = inspections.manageAgent;
+export const manageInspection = inspections.manageInspection;
+
+// A listing that is deleted outright is also an item that is no longer available.
+export const onProductDeleted = onDocumentDeleted("products/{productId}", async (event) => {
+  await cancelOpenInspectionsForProduct(db, event.params.productId, "The seller removed the item.");
+});
+
+// An inspection only covers the product as it was inspected. If the seller
+// materially changes the listing afterwards, the INSPECTED badge is withdrawn.
+export const onProductChanged = onDocumentUpdated("products/{productId}", async (event) => {
+  const after = event.data?.after.data();
+  if (!after) return;
+
+  // The item is no longer for sale: refund any inspection that has not happened yet.
+  if (after.status !== "active" || after.isSold === true) {
+    await cancelOpenInspectionsForProduct(db, event.params.productId, "The item is no longer available.");
+  }
+
+  if (inspectionStillValid(after)) return;
+
+  const inspectionId = String(after.inspection?.inspectionId || "");
+  const batch = db.batch();
+  batch.update(event.data!.after.ref, { "inspection.status": "INSPECTION_EXPIRED" });
+  if (inspectionId) {
+    batch.update(db.collection("inspections").doc(inspectionId), {
+      status: "INSPECTION_EXPIRED",
+      updatedAt: Date.now(),
+    });
+  }
+  await batch.commit();
+});
 
 const corsHandler = cors({ origin: true });
 
@@ -150,7 +276,7 @@ export const verifyOtp = onCall(async (request) => {
   }
 
   if (hashCode(String(code).trim(), phoneNumber) !== data.hash) {
-    await otpRef.update({ attempts: admin.firestore.FieldValue.increment(1) });
+    await otpRef.update({ attempts: FieldValue.increment(1) });
     throw new HttpsError("invalid-argument", "Incorrect code.");
   }
 
@@ -159,145 +285,48 @@ export const verifyOtp = onCall(async (request) => {
   let userRecord;
 
   try {
-    userRecord = await admin.auth().getUserByPhoneNumber(phoneNumber);
+    userRecord = await getAuth().getUserByPhoneNumber(phoneNumber);
   } catch (error: any) {
     if (error.code === "auth/user-not-found") {
-      userRecord = await admin.auth().createUser({ phoneNumber });
+      userRecord = await getAuth().createUser({ phoneNumber });
     } else {
       console.error("verifyOtp user lookup error:", error);
       throw new HttpsError("internal", "Could not complete sign-in. Please try again.");
     }
   }
 
-  const token = await admin.auth().createCustomToken(userRecord.uid);
+  const token = await getAuth().createCustomToken(userRecord.uid);
 
   return { token, uid: userRecord.uid };
 });
 
-export const createPayment = functions.https.onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    try {
-      const { productId, buyerId, sellerId, amount } = req.body;
-
-      const paymentRef = `ZAMA-${Date.now()}`;
-
-      await db.collection("transactions").doc(paymentRef).set({
-        productId,
-        buyerId,
-        sellerId,
-        amount,
-        status: "pending",
-        meetupStatus: "not_started",
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-
-      res.status(200).json({
-        success: true,
-        paymentRef,
-        message: "Payment session created",
-      });
-    } catch (error) {
-      console.error("createPayment error:", error);
-      res.status(500).json({
-        success: false,
-        error: "Failed to create payment",
-      });
-    }
-  });
-});
-
-export const confirmPayment = functions.https.onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    try {
-      const { paymentRef } = req.body;
-
-      await db.collection("transactions").doc(paymentRef).update({
-        status: "paid",
-      });
-
-      res.status(200).json({
-        success: true,
-        message: "Payment confirmed",
-      });
-    } catch (error) {
-      console.error("confirmPayment error:", error);
-      res.status(500).json({
-        success: false,
-        error: "Payment confirmation failed",
-      });
-    }
-  });
-});
-
-export const generateMeetupCode = functions.https.onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    try {
-      const { paymentRef } = req.body;
-
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
-
-      await db.collection("transactions").doc(paymentRef).update({
-        meetupCode: code,
-        meetupStatus: "waiting",
-      });
-
-      res.status(200).json({
-        success: true,
-        code,
-      });
-    } catch (error) {
-      console.error("generateMeetupCode error:", error);
-      res.status(500).json({
-        success: false,
-        error: "Failed to generate meetup code",
-      });
-    }
-  });
-});
-
-export const verifyMeetup = functions.https.onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    try {
-      const { paymentRef, code } = req.body;
-
-      const doc = await db.collection("transactions").doc(paymentRef).get();
-
-      if (!doc.exists) {
-        res.status(404).json({
-          success: false,
-          error: "Transaction not found",
-        });
+/**
+ * These legacy HTTP endpoints had no Firebase Authentication checks and
+ * allowed callers to create/confirm transactions or complete meetups by
+ * supplying document IDs. They are intentionally retired. The app now uses authenticated, validated callable functions for transaction
+ * creation, negotiation, payment review, and meetup completion.
+ */
+function retiredLegacyEndpoint() {
+  return functions.https.onRequest((req, res) => {
+    corsHandler(req, res, () => {
+      if (req.method === "OPTIONS") {
+        res.status(204).send("");
         return;
       }
 
-      const data = doc.data();
-
-      if (!data || data.meetupCode !== code) {
-        res.status(400).json({
-          success: false,
-          error: "Invalid code",
-        });
-        return;
-      }
-
-      await db.collection("transactions").doc(paymentRef).update({
-        status: "completed",
-        meetupStatus: "done",
-      });
-
-      res.status(200).json({
-        success: true,
-        message: "Transaction completed",
-      });
-    } catch (error) {
-      console.error("verifyMeetup error:", error);
-      res.status(500).json({
+      res.set("Cache-Control", "no-store");
+      res.status(410).json({
         success: false,
-        error: "Verification failed",
+        error: "This legacy endpoint has been retired. Use the authenticated Zama transaction workflow.",
       });
-    }
+    });
   });
-});
+}
+
+export const createPayment = retiredLegacyEndpoint();
+export const confirmPayment = retiredLegacyEndpoint();
+export const generateMeetupCode = retiredLegacyEndpoint();
+export const verifyMeetup = retiredLegacyEndpoint();
 
 /**
  * Phone numbers are never stored in publicly readable documents. When a
@@ -316,7 +345,7 @@ export const onTransactionCreated = onDocumentCreated(
     const phoneFor = async (uid: string): Promise<string> => {
       if (!uid) return "";
       try {
-        const userRecord = await admin.auth().getUser(uid);
+        const userRecord = await getAuth().getUser(uid);
         return userRecord.phoneNumber || "";
       } catch {
         return "";
@@ -348,18 +377,14 @@ export const onTransactionChange = onDocumentWritten(
     const transactionId = event.params.transactionId;
     const productTitle = after.productTitle || "an item";
 
-    const notify = async (userId: string, title: string, body: string) => {
-      if (!userId) return;
-      await db.collection("notifications").add({
-        userId,
+    const notify = (userId: string, title: string, body: string) =>
+      notifyUser(db, userId, {
         title,
         body,
         type: "transaction",
         relatedId: transactionId,
-        read: false,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        route: `/transaction/${transactionId}`,
       });
-    };
 
     if (!before) {
       if (after.mode === "buy_now") {
@@ -417,9 +442,9 @@ export const onTransactionChange = onDocumentWritten(
 
       case "meetup_ready":
         await notify(
-          after.buyerId,
+          after.sellerId,
           "Meetup ready",
-          `The seller is ready to meet up for "${productTitle}".`
+          `The buyer is ready to meet up for "${productTitle}". Ask them for their code once you have handed over the item.`
         );
         break;
 
@@ -459,8 +484,8 @@ export const onTransactionChange = onDocumentWritten(
  * (financial records, fraud prevention and dispute resolution, matching
  * the retention language in the Privacy Policy).
  */
-export const deleteAccount = onCall(async (request) => {
-  if (!request.auth) {
+export const deleteAccount = onCall({ timeoutSeconds: 120, memory: "512MiB" }, async (request) => {
+  if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
     throw new HttpsError(
       "unauthenticated",
       "You must be signed in to delete your account."
@@ -470,31 +495,227 @@ export const deleteAccount = onCall(async (request) => {
   const uid = request.auth.uid;
 
   try {
-    const productsSnap = await db
-      .collection("products")
-      .where("sellerId", "==", uid)
-      .get();
+    const [
+      productsSnap,
+      foodsSnap,
+      allFoodsSnap,
+      requestsSnap,
+      sentResponsesSnap,
+      receivedResponsesSnap,
+      notificationsSnap,
+      pushTokensSnap,
+      buyerTransactionsSnap,
+      sellerTransactionsSnap,
+      buyerFoodOrdersSnap,
+      sellerFoodOrdersSnap,
+      requesterInspectionsSnap,
+      sellerInspectionsSnap,
+      agentInspectionsSnap,
+      sellerContactsSnap,
+      requesterContactsSnap,
+      agentContactsSnap,
+      walletSnap,
+      agentSnap,
+    ] = await Promise.all([
+      db.collection("products").where("sellerId", "==", uid).get(),
+      db.collection("foods").where("sellerId", "==", uid).get(),
+      db.collection("foods").get(),
+      db.collection("lookingForRequests").where("requesterId", "==", uid).get(),
+      db.collection("lookingForResponses").where("sellerId", "==", uid).get(),
+      db.collection("lookingForResponses").where("requesterId", "==", uid).get(),
+      db.collection("notifications").where("userId", "==", uid).get(),
+      db.collection("pushTokens").where("userId", "==", uid).get(),
+      db.collection("transactions").where("buyerId", "==", uid).get(),
+      db.collection("transactions").where("sellerId", "==", uid).get(),
+      db.collection("foodOrders").where("buyerId", "==", uid).get(),
+      db.collection("foodOrders").where("sellerId", "==", uid).get(),
+      db.collection("inspections").where("requesterId", "==", uid).get(),
+      db.collection("inspections").where("sellerId", "==", uid).get(),
+      db.collection("inspections").where("agentId", "==", uid).get(),
+      db.collection("inspectionContacts").where("sellerId", "==", uid).get(),
+      db.collection("inspectionContacts").where("requesterId", "==", uid).get(),
+      db.collection("inspectionContacts").where("agentId", "==", uid).get(),
+      db.collection("sellerWallets").doc(uid).get(),
+      db.collection("agents").doc(uid).get(),
+    ]);
 
-    const batch = db.batch();
-    productsSnap.docs.forEach((docItem) => batch.delete(docItem.ref));
-    batch.delete(db.collection("users").doc(uid));
-    await batch.commit();
+    const transactionDocs = new Map<string, QueryDocumentSnapshot>();
+    for (const item of [...buyerTransactionsSnap.docs, ...sellerTransactionsSnap.docs]) {
+      transactionDocs.set(item.ref.path, item);
+    }
+    const foodOrderDocs = new Map<string, QueryDocumentSnapshot>();
+    for (const item of [...buyerFoodOrdersSnap.docs, ...sellerFoodOrdersSnap.docs]) {
+      foodOrderDocs.set(item.ref.path, item);
+    }
+    const inspectionDocs = new Map<string, QueryDocumentSnapshot>();
+    for (const item of [
+      ...requesterInspectionsSnap.docs,
+      ...sellerInspectionsSnap.docs,
+      ...agentInspectionsSnap.docs,
+    ]) {
+      inspectionDocs.set(item.ref.path, item);
+    }
+
+    const finalTransactionStatuses = new Set(["completed", "rejected", "cancelled", "refunded"]);
+    const hasOpenTransaction = [...transactionDocs.values()].some((item) =>
+      !finalTransactionStatuses.has(String(item.data().status))
+    );
+    const finalFoodStatuses = new Set(["Delivered", "Cancelled"]);
+    const hasOpenFoodOrder = [...foodOrderDocs.values()].some((item) =>
+      !finalFoodStatuses.has(String(item.data().status))
+    );
+    const finalInspectionStatuses = new Set(["INSPECTED", "INSPECTION_CANCELLED"]);
+    const hasOpenInspection = [...inspectionDocs.values()].some((item) =>
+      !finalInspectionStatuses.has(String(item.data().status))
+    );
+
+    if (hasOpenTransaction || hasOpenFoodOrder || hasOpenInspection) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Resolve your active transactions, food orders and inspections before deleting your account."
+      );
+    }
+
+    const wallet = walletSnap.data() || {};
+    if (
+      Number(wallet.balanceCents || 0) > 0 ||
+      Number(wallet.pendingCents || 0) > 0 ||
+      Number(wallet.debtCents || 0) > 0
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Settle your available balance, pending funds and commission debt with Zama before deleting your account."
+      );
+    }
+
+    // Delete all responses to requests owned by this user, as well as
+    // responses they sent to other users.
+    const responseRefs = new Map<string, DocumentReference>();
+    for (const response of [...sentResponsesSnap.docs, ...receivedResponsesSnap.docs]) {
+      responseRefs.set(response.ref.path, response.ref);
+    }
+    for (const requestDoc of requestsSnap.docs) {
+      const responses = await db.collection("lookingForResponses")
+        .where("requestId", "==", requestDoc.id)
+        .get();
+      for (const response of responses.docs) responseRefs.set(response.ref.path, response.ref);
+    }
+
+    const contactRefs = new Map<string, DocumentReference>();
+    for (const contact of [
+      ...sellerContactsSnap.docs,
+      ...requesterContactsSnap.docs,
+      ...agentContactsSnap.docs,
+    ]) {
+      contactRefs.set(contact.ref.path, contact.ref);
+    }
+
+    const deletionRefs: DocumentReference[] = [
+      ...productsSnap.docs.map((item) => item.ref),
+      ...foodsSnap.docs.map((item) => item.ref),
+      ...requestsSnap.docs.map((item) => item.ref),
+      ...responseRefs.values(),
+      ...notificationsSnap.docs.map((item) => item.ref),
+      ...pushTokensSnap.docs.map((item) => item.ref),
+      ...contactRefs.values(),
+      ...[...transactionDocs.values()].map((item) =>
+        db.collection("transactionMeetupSecrets").doc(item.id)
+      ),
+    ];
+
+    // Firestore batches are limited to 500 writes. Use smaller chunks for
+    // both deletion and anonymisation work.
+    for (let index = 0; index < deletionRefs.length; index += 400) {
+      const batch = db.batch();
+      deletionRefs.slice(index, index + 400).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+
+    const privacyUpdates: Array<{ ref: DocumentReference; data: Record<string, any> }> = [];
+    for (const item of transactionDocs.values()) {
+      const data = item.data();
+      const patch: Record<string, any> = {};
+      if (data.buyerId === uid) patch.buyerPhone = FieldValue.delete();
+      if (data.sellerId === uid) patch.sellerPhone = FieldValue.delete();
+      if (Object.keys(patch).length) privacyUpdates.push({ ref: item.ref, data: patch });
+    }
+    for (const item of foodOrderDocs.values()) {
+      const data = item.data();
+      const patch: Record<string, any> = {};
+      if (data.buyerId === uid) {
+        patch.buyerName = "Deleted user";
+        patch.buyerPhone = FieldValue.delete();
+      }
+      if (data.sellerId === uid) {
+        patch.sellerName = "Deleted user";
+        patch.sellerPhone = FieldValue.delete();
+      }
+      if (Object.keys(patch).length) privacyUpdates.push({ ref: item.ref, data: patch });
+    }
+
+    // Reviews on other Sellers' food listings are retained only as anonymous
+    // ratings; remove the account reference, display name and free-text comment.
+    const deletedFoodIds = new Set(foodsSnap.docs.map((item) => item.id));
+    for (const item of allFoodsSnap.docs) {
+      if (deletedFoodIds.has(item.id)) continue;
+      const reviewList = Array.isArray(item.data().reviewList) ? item.data().reviewList : [];
+      let changed = false;
+      const anonymisedReviews = reviewList.map((review: any) => {
+        if (review?.userId !== uid) return review;
+        changed = true;
+        return { ...review, userId: "deleted", userName: "Deleted user", comment: "" };
+      });
+      if (changed) privacyUpdates.push({ ref: item.ref, data: { reviewList: anonymisedReviews } });
+    }
+
+    for (const item of agentInspectionsSnap.docs) {
+      privacyUpdates.push({ ref: item.ref, data: { agentName: "Former agent" } });
+    }
+    if (walletSnap.exists) {
+      privacyUpdates.push({
+        ref: walletSnap.ref,
+        data: { sellerPhone: FieldValue.delete(), accountDeleted: true },
+      });
+    }
+    if (agentSnap.exists) {
+      privacyUpdates.push({
+        ref: agentSnap.ref,
+        data: {
+          status: "inactive",
+          name: "Former agent",
+          phone: FieldValue.delete(),
+          email: FieldValue.delete(),
+          accountDeleted: true,
+        },
+      });
+    }
+
+    for (let index = 0; index < privacyUpdates.length; index += 400) {
+      const batch = db.batch();
+      for (const update of privacyUpdates.slice(index, index + 400)) {
+        batch.update(update.ref, update.data);
+      }
+      await batch.commit();
+    }
+
+    await db.collection("users").doc(uid).delete();
   } catch (error) {
     console.error("deleteAccount Firestore cleanup error:", error);
     throw new HttpsError("internal", "Could not delete your account data. Please try again.");
   }
 
   try {
-    const bucket = admin.storage().bucket();
+    const bucket = getStorage().bucket();
     await bucket.deleteFiles({ prefix: `profile-images/${uid}/` });
     await bucket.deleteFiles({ prefix: `product-images/${uid}/` });
     await bucket.deleteFiles({ prefix: `product-videos/${uid}/` });
+    await bucket.deleteFiles({ prefix: `food-images/${uid}/` });
   } catch (error) {
     console.error("deleteAccount storage cleanup error:", error);
     // Non-fatal — proceed with account deletion even if file cleanup fails.
   }
 
-  await admin.auth().deleteUser(uid);
+  await getAuth().deleteUser(uid);
 
   return { success: true };
 });

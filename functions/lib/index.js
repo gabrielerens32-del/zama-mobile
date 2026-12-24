@@ -36,16 +36,24 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteAccount = exports.onTransactionChange = exports.verifyMeetup = exports.generateMeetupCode = exports.confirmPayment = exports.createPayment = exports.verifyOtp = exports.sendOtp = void 0;
+exports.deleteAccount = exports.onTransactionChange = exports.onTransactionCreated = exports.verifyMeetup = exports.generateMeetupCode = exports.confirmPayment = exports.createPayment = exports.verifyOtp = exports.sendOtp = exports.getMeetupCredentials = exports.manageTransaction = exports.createMarketplaceTransaction = void 0;
 const cors_1 = __importDefault(require("cors"));
 const crypto = __importStar(require("crypto"));
-const admin = __importStar(require("firebase-admin"));
+const app_1 = require("firebase-admin/app");
+const auth_1 = require("firebase-admin/auth");
+const firestore_1 = require("firebase-admin/firestore");
+const storage_1 = require("firebase-admin/storage");
 const functions = __importStar(require("firebase-functions"));
 const params_1 = require("firebase-functions/params");
-const firestore_1 = require("firebase-functions/v2/firestore");
+const firestore_2 = require("firebase-functions/v2/firestore");
 const https_1 = require("firebase-functions/v2/https");
-admin.initializeApp();
-const db = admin.firestore();
+const transactionWorkflow_1 = require("./transactionWorkflow");
+(0, app_1.initializeApp)();
+const db = (0, firestore_1.getFirestore)();
+const transactionWorkflow = (0, transactionWorkflow_1.createTransactionWorkflow)(db);
+exports.createMarketplaceTransaction = transactionWorkflow.createMarketplaceTransaction;
+exports.manageTransaction = transactionWorkflow.manageTransaction;
+exports.getMeetupCredentials = transactionWorkflow.getMeetupCredentials;
 const corsHandler = (0, cors_1.default)({ origin: true });
 const twilioAccountSid = (0, params_1.defineSecret)("TWILIO_ACCOUNT_SID");
 const twilioAuthToken = (0, params_1.defineSecret)("TWILIO_AUTH_TOKEN");
@@ -64,8 +72,7 @@ function hashCode(code, phoneNumber) {
  * the user taps "Get OTP".
  */
 exports.sendOtp = (0, https_1.onCall)({ secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber] }, async (request) => {
-    var _a;
-    const phoneNumber = (_a = request.data) === null || _a === void 0 ? void 0 : _a.phoneNumber;
+    const phoneNumber = request.data?.phoneNumber;
     if (!phoneNumber || typeof phoneNumber !== "string" || !/^\+[1-9]\d{6,14}$/.test(phoneNumber)) {
         throw new https_1.HttpsError("invalid-argument", "A valid phoneNumber in +E.164 format is required.");
     }
@@ -130,8 +137,7 @@ exports.sendOtp = (0, https_1.onCall)({ secrets: [twilioAccountSid, twilioAuthTo
  * number and mints a custom token so the client can sign in.
  */
 exports.verifyOtp = (0, https_1.onCall)(async (request) => {
-    var _a;
-    const { phoneNumber, code } = (_a = request.data) !== null && _a !== void 0 ? _a : {};
+    const { phoneNumber, code } = request.data ?? {};
     if (!phoneNumber || !code) {
         throw new https_1.HttpsError("invalid-argument", "phoneNumber and code are required.");
     }
@@ -150,146 +156,88 @@ exports.verifyOtp = (0, https_1.onCall)(async (request) => {
         throw new https_1.HttpsError("invalid-argument", "Too many attempts. Request a new code.");
     }
     if (hashCode(String(code).trim(), phoneNumber) !== data.hash) {
-        await otpRef.update({ attempts: admin.firestore.FieldValue.increment(1) });
+        await otpRef.update({ attempts: firestore_1.FieldValue.increment(1) });
         throw new https_1.HttpsError("invalid-argument", "Incorrect code.");
     }
     await otpRef.delete();
     let userRecord;
     try {
-        userRecord = await admin.auth().getUserByPhoneNumber(phoneNumber);
+        userRecord = await (0, auth_1.getAuth)().getUserByPhoneNumber(phoneNumber);
     }
     catch (error) {
         if (error.code === "auth/user-not-found") {
-            userRecord = await admin.auth().createUser({ phoneNumber });
+            userRecord = await (0, auth_1.getAuth)().createUser({ phoneNumber });
         }
         else {
             console.error("verifyOtp user lookup error:", error);
             throw new https_1.HttpsError("internal", "Could not complete sign-in. Please try again.");
         }
     }
-    const token = await admin.auth().createCustomToken(userRecord.uid);
+    const token = await (0, auth_1.getAuth)().createCustomToken(userRecord.uid);
     return { token, uid: userRecord.uid };
 });
-exports.createPayment = functions.https.onRequest((req, res) => {
-    corsHandler(req, res, async () => {
-        try {
-            const { productId, buyerId, sellerId, amount } = req.body;
-            const paymentRef = `ZAMA-${Date.now()}`;
-            await db.collection("transactions").doc(paymentRef).set({
-                productId,
-                buyerId,
-                sellerId,
-                amount,
-                status: "pending",
-                meetupStatus: "not_started",
-                createdAt: admin.firestore.FieldValue.serverTimestamp(),
-            });
-            res.status(200).json({
-                success: true,
-                paymentRef,
-                message: "Payment session created",
-            });
-        }
-        catch (error) {
-            console.error("createPayment error:", error);
-            res.status(500).json({
-                success: false,
-                error: "Failed to create payment",
-            });
-        }
-    });
-});
-exports.confirmPayment = functions.https.onRequest((req, res) => {
-    corsHandler(req, res, async () => {
-        try {
-            const { paymentRef } = req.body;
-            await db.collection("transactions").doc(paymentRef).update({
-                status: "paid",
-            });
-            res.status(200).json({
-                success: true,
-                message: "Payment confirmed",
-            });
-        }
-        catch (error) {
-            console.error("confirmPayment error:", error);
-            res.status(500).json({
-                success: false,
-                error: "Payment confirmation failed",
-            });
-        }
-    });
-});
-exports.generateMeetupCode = functions.https.onRequest((req, res) => {
-    corsHandler(req, res, async () => {
-        try {
-            const { paymentRef } = req.body;
-            const code = Math.floor(100000 + Math.random() * 900000).toString();
-            await db.collection("transactions").doc(paymentRef).update({
-                meetupCode: code,
-                meetupStatus: "waiting",
-            });
-            res.status(200).json({
-                success: true,
-                code,
-            });
-        }
-        catch (error) {
-            console.error("generateMeetupCode error:", error);
-            res.status(500).json({
-                success: false,
-                error: "Failed to generate meetup code",
-            });
-        }
-    });
-});
-exports.verifyMeetup = functions.https.onRequest((req, res) => {
-    corsHandler(req, res, async () => {
-        try {
-            const { paymentRef, code } = req.body;
-            const doc = await db.collection("transactions").doc(paymentRef).get();
-            if (!doc.exists) {
-                res.status(404).json({
-                    success: false,
-                    error: "Transaction not found",
-                });
+/**
+ * These legacy HTTP endpoints had no Firebase Authentication checks and
+ * allowed callers to create/confirm transactions or complete meetups by
+ * supplying document IDs. They are intentionally retired. The app now uses authenticated, validated callable functions for transaction
+ * creation, negotiation, payment review, and meetup completion.
+ */
+function retiredLegacyEndpoint() {
+    return functions.https.onRequest((req, res) => {
+        corsHandler(req, res, () => {
+            if (req.method === "OPTIONS") {
+                res.status(204).send("");
                 return;
             }
-            const data = doc.data();
-            if (!data || data.meetupCode !== code) {
-                res.status(400).json({
-                    success: false,
-                    error: "Invalid code",
-                });
-                return;
-            }
-            await db.collection("transactions").doc(paymentRef).update({
-                status: "completed",
-                meetupStatus: "done",
-            });
-            res.status(200).json({
-                success: true,
-                message: "Transaction completed",
-            });
-        }
-        catch (error) {
-            console.error("verifyMeetup error:", error);
-            res.status(500).json({
+            res.set("Cache-Control", "no-store");
+            res.status(410).json({
                 success: false,
-                error: "Verification failed",
+                error: "This legacy endpoint has been retired. Use the authenticated Zama transaction workflow.",
             });
-        }
+        });
     });
+}
+exports.createPayment = retiredLegacyEndpoint();
+exports.confirmPayment = retiredLegacyEndpoint();
+exports.generateMeetupCode = retiredLegacyEndpoint();
+exports.verifyMeetup = retiredLegacyEndpoint();
+/**
+ * Phone numbers are never stored in publicly readable documents. When a
+ * transaction is created, this fills in both parties' phone numbers from
+ * their Firebase Auth records. Only the buyer, the seller and an admin can
+ * read the transaction, so each party gets the other's number only once a
+ * real deal exists. It also overwrites anything the client wrote, so a
+ * buyer can't enter a fake number.
+ */
+exports.onTransactionCreated = (0, firestore_2.onDocumentCreated)("transactions/{transactionId}", async (event) => {
+    const data = event.data?.data();
+    if (!data || !event.data)
+        return;
+    const phoneFor = async (uid) => {
+        if (!uid)
+            return "";
+        try {
+            const userRecord = await (0, auth_1.getAuth)().getUser(uid);
+            return userRecord.phoneNumber || "";
+        }
+        catch {
+            return "";
+        }
+    };
+    const [buyerPhone, sellerPhone] = await Promise.all([
+        phoneFor(data.buyerId),
+        phoneFor(data.sellerId),
+    ]);
+    await event.data.ref.update({ buyerPhone, sellerPhone });
 });
 /**
  * Real in-app notifications — no push/FCM/dev-build required. Watches
  * every write to `transactions` and writes a notification document for
  * whichever party needs to know.
  */
-exports.onTransactionChange = (0, firestore_1.onDocumentWritten)("transactions/{transactionId}", async (event) => {
-    var _a, _b, _c, _d;
-    const before = (_b = (_a = event.data) === null || _a === void 0 ? void 0 : _a.before) === null || _b === void 0 ? void 0 : _b.data();
-    const after = (_d = (_c = event.data) === null || _c === void 0 ? void 0 : _c.after) === null || _d === void 0 ? void 0 : _d.data();
+exports.onTransactionChange = (0, firestore_2.onDocumentWritten)("transactions/{transactionId}", async (event) => {
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
     if (!after)
         return;
     const transactionId = event.params.transactionId;
@@ -304,7 +252,7 @@ exports.onTransactionChange = (0, firestore_1.onDocumentWritten)("transactions/{
             type: "transaction",
             relatedId: transactionId,
             read: false,
-            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            createdAt: firestore_1.FieldValue.serverTimestamp(),
         });
     };
     if (!before) {
@@ -353,9 +301,8 @@ exports.onTransactionChange = (0, firestore_1.onDocumentWritten)("transactions/{
  * Google Play / Apple for any app with accounts. Deletes the user's
  * profile, their active product listings, their uploaded files, and their
  * Firebase Auth account itself. Transaction history is deliberately kept
- * (matches the retention language already drafted in the Privacy Policy:
- * financial records, fraud prevention, and dispute resolution reasons) —
- * only the live account and its active listings are removed.
+ * (financial records, fraud prevention and dispute resolution, matching
+ * the retention language in the Privacy Policy).
  */
 exports.deleteAccount = (0, https_1.onCall)(async (request) => {
     if (!request.auth) {
@@ -377,7 +324,7 @@ exports.deleteAccount = (0, https_1.onCall)(async (request) => {
         throw new https_1.HttpsError("internal", "Could not delete your account data. Please try again.");
     }
     try {
-        const bucket = admin.storage().bucket();
+        const bucket = (0, storage_1.getStorage)().bucket();
         await bucket.deleteFiles({ prefix: `profile-images/${uid}/` });
         await bucket.deleteFiles({ prefix: `product-images/${uid}/` });
         await bucket.deleteFiles({ prefix: `product-videos/${uid}/` });
@@ -386,7 +333,7 @@ exports.deleteAccount = (0, https_1.onCall)(async (request) => {
         console.error("deleteAccount storage cleanup error:", error);
         // Non-fatal — proceed with account deletion even if file cleanup fails.
     }
-    await admin.auth().deleteUser(uid);
+    await (0, auth_1.getAuth)().deleteUser(uid);
     return { success: true };
 });
 //# sourceMappingURL=index.js.map

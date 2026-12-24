@@ -13,26 +13,25 @@ import {
   useLocalSearchParams,
 } from 'expo-router';
 
-import { auth } from '../../lib/firebase';
 
 import { useFood } from '../../context/FoodContext';
 
 import {
   useFoodOrders,
 } from '../../context/FoodOrderContext';
+import { Brand } from "../../constants/brand";
+import { useAuth } from "../../context/AuthContext";
 
 export default function FoodDetailsScreen() {
   const { id } =
     useLocalSearchParams();
 
-  const { foods, reduceStock } =
+  const { foods } =
     useFood();
 
   const { placeOrder } =
     useFoodOrders();
-
-  const currentUser =
-    auth.currentUser;
+  const { user } = useAuth();
 
   const food = foods.find(
     (item) => item.id === id
@@ -57,6 +56,14 @@ export default function FoodDetailsScreen() {
 
   const handleCashOrder =
     async () => {
+      if (!user || user.isAnonymous) {
+        Alert.alert("Account required", "Sign in or create an account to place a food order.", [
+          { text: "Not now", style: "cancel" },
+          { text: "Sign in", onPress: () => router.push("/auth/login") },
+        ]);
+        return;
+      }
+
       try {
         if (
           food.quantity <= 0
@@ -70,58 +77,10 @@ export default function FoodDetailsScreen() {
         }
 
         const orderId =
-          await placeOrder({
-            foodId: food.id,
-
-            foodName:
-              food.name,
-
-            foodImage:
-              food.image,
-
-            quantity: 1,
-
-            totalPrice:
-              numericPrice,
-
-            buyerId:
-              currentUser?.uid ||
-              '',
-
-            buyerName:
-              currentUser?.displayName ||
-              'Buyer',
-
-            buyerPhone:
-              '0812345678',
-
-            sellerId:
-              food.sellerId,
-
-            sellerName:
-              food.sellerName,
-
-            sellerPhone:
-              food.sellerPhone ||
-              '0812345678',
-
-            paymentMethod:
-              'Cash',
-
-            deliveryMethod:
-              food.delivery,
-
-            status:
-              'Pending',
-
-            createdAt:
-              Date.now(),
-          } as any);
-
-        await reduceStock(
-          food.id,
-          1
-        );
+          await placeOrder(
+            food.id,
+            1
+          );
 
         setTimeout(() => {
           router.push(
@@ -216,9 +175,13 @@ export default function FoodDetailsScreen() {
         <Text
           style={styles.info}
         >
-          ⭐ {food.rating} (
-          {food.reviews}{' '}
-          reviews)
+          {food.reviews > 0
+            ? `⭐ ${food.rating} (${food.reviews} ${
+                food.reviews === 1
+                  ? 'review'
+                  : 'reviews'
+              })`
+            : '⭐ New · no reviews yet'}
         </Text>
 
         {!food.available && (
@@ -262,7 +225,7 @@ const styles =
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: '#fff',
+      backgroundColor: Brand.color.surfaceContainerLowest,
     },
 
     center: {
@@ -289,14 +252,14 @@ const styles =
 
     category: {
       marginTop: 8,
-      color: '#777',
+      color: Brand.color.onSurfaceVariant,
       fontSize: 16,
     },
 
     price: {
       fontSize: 28,
       fontWeight: 'bold',
-      color: '#ff6600',
+      color: Brand.color.primary,
       marginTop: 18,
     },
 
@@ -314,7 +277,7 @@ const styles =
 
     orderButton: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       padding: 18,
       borderRadius: 14,
       alignItems:
@@ -327,7 +290,7 @@ const styles =
     },
 
     orderButtonText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
       fontSize: 18,
     },

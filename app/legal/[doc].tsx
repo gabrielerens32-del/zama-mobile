@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { Brand } from "../../constants/brand";
-import { LEGAL_DOCS, LegalDocId } from "../../constants/legal";
+import { LEGAL_DOCS, LEGAL_REVIEW_COMPLETED, LEGAL_REVIEW_NOTICE, LegalDocId } from "../../constants/legal";
 
 function renderBoldSegments(line: string, keyPrefix: string) {
   const parts = line.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
@@ -73,6 +73,23 @@ export default function LegalDocScreen() {
           paddingBottom: 60,
         }}
       >
+        {!LEGAL_REVIEW_COMPLETED && (
+          <View
+            style={{
+              padding: 12,
+              marginBottom: 12,
+              borderRadius: 12,
+              backgroundColor: Brand.color.surfaceContainerHigh,
+              borderWidth: 1,
+              borderColor: Brand.color.outline,
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: "700", color: Brand.color.onSurface }}>
+              {LEGAL_REVIEW_NOTICE}
+            </Text>
+          </View>
+        )}
+
         {lines.map((rawLine, index) => {
           const line = rawLine.trim();
 

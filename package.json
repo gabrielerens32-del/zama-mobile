@@ -8,34 +8,50 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:rules": "npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-zama-rules-test \"node --test tests/firestore.rules.test.mjs\""
   },
   "dependencies": {
     "@expo-google-fonts/be-vietnam-pro": "^0.4.1",
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-picker/picker": "^2.11.1",
-    "expo": "^57.0.0",
+    "expo": "~57.0.34",
     "expo-asset": "~57.0.19",
     "expo-camera": "~57.0.6",
     "expo-constants": "~57.0.21",
+    "expo-device": "~57.0.2",
     "expo-font": "~57.0.4",
-    "expo-image-picker": "~57.0.20",
+    "expo-image-picker": "~57.0.22",
     "expo-linking": "~57.0.12",
+    "expo-notifications": "~57.0.22",
     "expo-router": "~57.0.26",
-    "expo-splash-screen": "~57.0.10",
+    "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",
     "firebase": "^12.0.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
+    "react-native-qrcode-svg": "^6.3.57",
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
+    "react-native-svg": "15.15.4",
     "react-native-worklets": "0.10.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@types/react": "~19.2.10",
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.13.7",
+    "decode-uri-component": "0.5.1",
+    "css-what": "8.1.0",
+    "minimatch": "11.0.13",
+    "domutils": "4.1.0"
+  },
+  "engines": {
+    "node": ">=24.12.0"
   }
 }

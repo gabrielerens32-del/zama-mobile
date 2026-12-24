@@ -9,10 +9,10 @@ import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 
+import PushRegistrar from "../components/PushRegistrar";
 import { Brand } from "../constants/brand";
 import { AuthProvider } from "../context/AuthContext";
 import { FavoriteFoodProvider } from "../context/FavoriteFoodContext";
-import { FoodChatProvider } from "../context/FoodChatContext";
 import { FoodProvider } from "../context/FoodContext";
 import { FoodOrderProvider } from "../context/FoodOrderContext";
 import { SellerWalletProvider } from "../context/SellerWalletContext";
@@ -55,7 +55,7 @@ export default function RootLayout() {
           <FavoriteFoodProvider>
             <FoodOrderProvider>
               <SellerWalletProvider>
-                <FoodChatProvider>
+                  <PushRegistrar />
                   <Stack
                     screenOptions={{
                       headerShown: false,
@@ -74,9 +74,20 @@ export default function RootLayout() {
                     <Stack.Screen name="seller-wallet" />
                     <Stack.Screen name="food-chat/[orderId]" />
                     <Stack.Screen name="food-reviews/[id]" />
+                    <Stack.Screen name="my-listings" />
+                    <Stack.Screen name="edit-listing/[id]" />
+                    <Stack.Screen name="looking-for" />
+                    <Stack.Screen name="looking-for/[id]" />
+                    <Stack.Screen name="admin/index" />
+                    <Stack.Screen name="admin/users" />
+                    <Stack.Screen name="admin/listings" />
+                    <Stack.Screen name="admin/reports" />
+                    <Stack.Screen name="admin/eft-review" />
+                    <Stack.Screen name="admin/wallets" />
+                    <Stack.Screen name="admin/inspections" />
+                    <Stack.Screen name="admin/agents" />
                     <Stack.Screen name="legal/[doc]" />
                   </Stack>
-                </FoodChatProvider>
               </SellerWalletProvider>
             </FoodOrderProvider>
           </FavoriteFoodProvider>

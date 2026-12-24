@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -15,8 +15,11 @@ import {
   ZAMA_BANK_ACCOUNTS,
   ZAMA_PAYMENTS_WHATSAPP_NUMBER,
 } from "../../constants/paymentDetails";
+import MeetupQrCode from "../../components/MeetupQrCode";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
+import { fetchMeetupCredentials, runTransactionAction } from "../../lib/transactionActions";
+import { Brand } from "../../constants/brand";
 
 type TransactionStatus =
   | "awaiting_seller_response"
@@ -28,7 +31,9 @@ type TransactionStatus =
   | "meetup_ready"
   | "completed"
   | "cancelled"
-  | "rejected";
+  | "rejected"
+  | "refund_pending"
+  | "refunded";
 
 type PaymentStatus =
   | "unpaid"
@@ -41,7 +46,9 @@ type EscrowStatus =
   | "not_funded"
   | "held"
   | "ready_to_release"
-  | "released";
+  | "released"
+  | "refunded"
+  | "not_applicable";
 
 type MeetupStatus = "not_ready" | "ready" | "done";
 
@@ -84,20 +91,10 @@ type Transaction = {
   paymentSubmittedAt?: any;
   devPaymentNote?: string | null;
 
-  qrCodeValue?: string | null;
-  sellerPin?: string | null;
   qrExpiresAt?: number | null;
 };
 
 const MIN_COUNTER_PERCENT = 0.5;
-
-function generateMeetupQrValue(transactionId: string): string {
-  return `ZAMAQR-${transactionId}-${Date.now()}`;
-}
-
-function generateSellerPin(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
-}
 
 function generatePaymentReference(transactionId: string): string {
   return `ZAMA-${transactionId.slice(-6).toUpperCase()}`;
@@ -117,6 +114,8 @@ export default function TransactionDetailsScreen() {
   const [counterAmount, setCounterAmount] = useState("");
   const [paymentNote, setPaymentNote] = useState("");
   const [manualQrValue, setManualQrValue] = useState("");
+  const [meetupCredentials, setMeetupCredentials] = useState<{ qrCodeValue: string; meetupPin: string; qrExpiresAt: number } | null>(null);
+  const [meetupCredentialsUnavailable, setMeetupCredentialsUnavailable] = useState(false);
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] =
     useState<"cash" | "eft" | null>(null);
@@ -152,6 +151,34 @@ export default function TransactionDetailsScreen() {
   const isSeller = !!user && !!transaction && user.uid === transaction.sellerId;
   const isBuyer = !!user && !!transaction && user.uid === transaction.buyerId;
 
+  useEffect(() => {
+    let active = true;
+
+    if (!transaction || !isBuyer || transaction.status !== "meetup_ready") {
+      setMeetupCredentials(null);
+      setMeetupCredentialsUnavailable(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setMeetupCredentialsUnavailable(false);
+    fetchMeetupCredentials(transaction.id)
+      .then((credentials) => {
+        if (active) setMeetupCredentials(credentials);
+      })
+      .catch(() => {
+        if (active) {
+          setMeetupCredentials(null);
+          setMeetupCredentialsUnavailable(true);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [transaction?.id, transaction?.status, isBuyer]);
+
   const statusLabel = useMemo(() => {
     switch (transaction?.status) {
       case "awaiting_seller_response":
@@ -173,6 +200,10 @@ export default function TransactionDetailsScreen() {
         return "Cancelled";
       case "rejected":
         return "Rejected";
+      case "refund_pending":
+        return "Cancelled — refund pending";
+      case "refunded":
+        return "Refunded";
       default:
         return "Loading";
     }
@@ -193,13 +224,9 @@ export default function TransactionDetailsScreen() {
     ? generatePaymentReference(transaction.id)
     : "";
 
-  const safeUpdate = async (payload: Record<string, any>) => {
+  const runAction = async (action: string, extra: Record<string, unknown> = {}) => {
     if (!transaction) return;
-    const ref = doc(db, "transactions", transaction.id);
-    await updateDoc(ref, {
-      ...payload,
-      updatedAt: serverTimestamp(),
-    });
+    await runTransactionAction(action, transaction.id, extra);
   };
 
   const handleAcceptOffer = async () => {
@@ -208,17 +235,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      const accepted = transaction.buyerOfferAmount ?? transaction.currentAmount;
-
-      await safeUpdate({
-        acceptedAmount: accepted,
-        currentAmount: accepted,
-        status: "awaiting_payment",
-        paymentStatus: "unpaid",
-        lastActionBy: "seller",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("acceptOffer");
 
       Alert.alert("Offer accepted", "The deal is now waiting for buyer payment.");
     } catch {
@@ -234,12 +251,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        status: "rejected",
-        lastActionBy: "seller",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("rejectOffer");
 
       Alert.alert("Offer rejected", "The buyer's offer was rejected.");
     } catch {
@@ -280,15 +292,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        counterOfferAmount: parsed,
-        currentAmount: parsed,
-        status: "awaiting_buyer_response",
-        lastActionBy: "seller",
-        negotiationRound: Number(transaction.negotiationRound || 0) + 1,
-        canCounter: true,
-        canBuyerRespondToCounter: true,
-      });
+      await runAction("counterOffer", { amount: parsed });
 
       setCounterAmount("");
       Alert.alert("Counter-offer sent", "The buyer can now accept or reject it.");
@@ -305,17 +309,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      const accepted = transaction.counterOfferAmount ?? transaction.currentAmount;
-
-      await safeUpdate({
-        acceptedAmount: accepted,
-        currentAmount: accepted,
-        status: "awaiting_payment",
-        paymentStatus: "unpaid",
-        lastActionBy: "buyer",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("acceptCounter");
 
       Alert.alert("Counter accepted", "The deal is now waiting for payment.");
     } catch {
@@ -331,12 +325,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        status: "cancelled",
-        lastActionBy: "buyer",
-        canCounter: false,
-        canBuyerRespondToCounter: false,
-      });
+      await runAction("rejectCounter");
 
       Alert.alert("Counter rejected", "This negotiation has been cancelled.");
     } catch {
@@ -352,10 +341,7 @@ export default function TransactionDetailsScreen() {
     try {
       setActionLoading(true);
 
-      await safeUpdate({
-        status: "cancelled",
-        lastActionBy: "buyer",
-      });
+      await runAction("cancelBuyNow");
 
       Alert.alert("Cancelled", "This purchase request has been cancelled.");
     } catch {
@@ -427,17 +413,10 @@ export default function TransactionDetailsScreen() {
       setPaymentLoading(true);
 
       if (selectedPaymentMethod === "cash") {
-        await safeUpdate({
-          status: "payment_submitted",
-          paymentStatus: "submitted",
-          paymentProvider: "cash",
-          paymentMethod: "cash",
+        await runAction("submitPayment", {
+          paymentMethod: selectedPaymentMethod,
           deliveryMethod: "pickup",
-          paymentReference: `CASH-${transaction.id}-${Date.now()}`,
-          paymentSubmittedAt: serverTimestamp(),
-          devPaymentNote:
-            paymentNote.trim() || "Buyer confirmed cash payment arranged for pickup",
-          lastActionBy: "buyer",
+          paymentNote: paymentNote.trim(),
         });
 
         Alert.alert(
@@ -445,17 +424,10 @@ export default function TransactionDetailsScreen() {
           "Seller can now confirm the cash payment once you meet up."
         );
       } else {
-        await safeUpdate({
-          status: "payment_submitted",
-          paymentStatus: "submitted",
-          paymentProvider: "eft",
+        await runAction("submitPayment", {
           paymentMethod: "eft",
           deliveryMethod: "pickup",
-          paymentReference,
-          paymentSubmittedAt: serverTimestamp(),
-          devPaymentNote:
-            paymentNote.trim() || "Buyer submitted EFT proof of payment via WhatsApp",
-          lastActionBy: "buyer",
+          paymentNote: paymentNote.trim(),
         });
 
         Alert.alert(
@@ -483,12 +455,7 @@ export default function TransactionDetailsScreen() {
     try {
       setPaymentLoading(true);
 
-      await safeUpdate({
-        status: "paid_secure",
-        paymentStatus: "paid",
-        escrowStatus: "held",
-        lastActionBy: "seller",
-      });
+      await runAction("confirmCashPayment");
 
       Alert.alert("Payment confirmed", "This deal is now payment secured.");
     } catch {
@@ -509,12 +476,7 @@ export default function TransactionDetailsScreen() {
     try {
       setPaymentLoading(true);
 
-      await safeUpdate({
-        status: "awaiting_payment",
-        paymentStatus: "failed",
-        escrowStatus: "not_funded",
-        lastActionBy: "seller",
-      });
+      await runAction("rejectCashPayment");
 
       Alert.alert("Payment rejected", "Buyer must submit payment again.");
     } catch {
@@ -525,30 +487,51 @@ export default function TransactionDetailsScreen() {
   };
 
   const handlePrepareMeetup = async () => {
-    if (!transaction || !isSeller) return;
+    if (!transaction || !isBuyer) return;
 
-    if (transaction.status !== "paid_secure") {
+    const expiredMeetup =
+      transaction.status === "meetup_ready" &&
+      (meetupCredentialsUnavailable ||
+        !transaction.qrExpiresAt ||
+        Date.now() > transaction.qrExpiresAt);
+
+    if (transaction.status !== "paid_secure" && !expiredMeetup) {
       Alert.alert("Not ready", "Payment must be secured before meetup can be prepared.");
       return;
     }
 
+    // The buyer's code is what authorises the release of their payment, so they
+    // are told that plainly before one is created.
+    const isCash = transaction.paymentMethod === "cash";
+    const confirmed = await new Promise<boolean>((resolve) =>
+      Alert.alert(
+        "Before you generate your code",
+        isCash
+          ? "Only generate this when you are with the seller and have checked the item. Giving the code to the seller confirms the sale is complete. Do not share it until you are happy."
+          : "Only generate this when you are with the seller and have checked the item. Giving the code to the seller authorises Zama to release your payment to them. Zama cannot release it without your code, and nothing releases it automatically. Do not share it until you are happy.",
+        [
+          { text: "Not yet", style: "cancel", onPress: () => resolve(false) },
+          { text: "I have checked the item", onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) }
+      )
+    );
+    if (!confirmed) return;
+
     try {
       setMeetupLoading(true);
 
-      const qrCodeValue = generateMeetupQrValue(transaction.id);
-      const sellerPin = generateSellerPin();
-      const qrExpiresAt = Date.now() + 30 * 60 * 1000;
-
-      await safeUpdate({
-        qrCodeValue,
-        sellerPin,
-        qrExpiresAt,
-        meetupStatus: "ready",
-        status: "meetup_ready",
-        lastActionBy: "seller",
+      const credentials = await runTransactionAction("prepareMeetup", transaction.id);
+      if (!credentials.qrCodeValue || !credentials.meetupPin || !credentials.qrExpiresAt) {
+        throw new Error("Meetup credentials were not returned.");
+      }
+      setMeetupCredentials({
+        qrCodeValue: credentials.qrCodeValue,
+        meetupPin: credentials.meetupPin,
+        qrExpiresAt: credentials.qrExpiresAt,
       });
 
-      Alert.alert("Meetup ready", `PIN: ${sellerPin}`);
+      Alert.alert("Meetup ready", `PIN: ${credentials.meetupPin}`);
     } catch {
       Alert.alert("Error", "Could not prepare meetup.");
     } finally {
@@ -556,11 +539,50 @@ export default function TransactionDetailsScreen() {
     }
   };
 
+  const canCancelPaid =
+    (isBuyer || isSeller) &&
+    (transaction?.status === "paid_secure" || transaction?.status === "meetup_ready");
+
+  const handleCancelPaid = () => {
+    if (!transaction || !canCancelPaid) return;
+
+    const isCash = transaction.paymentMethod === "cash";
+    Alert.alert(
+      "Cancel this purchase?",
+      isCash
+        ? "The deal will be cancelled and the listing will become available again."
+        : "The deal will be cancelled. Zama will review and return the buyer's payment.",
+      [
+        { text: "Keep deal", style: "cancel" },
+        {
+          text: "Cancel purchase",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setActionLoading(true);
+              await runAction("cancelPaidTransaction");
+              Alert.alert(
+                isCash ? "Purchase cancelled" : "Refund requested",
+                isCash
+                  ? "The deal has been cancelled."
+                  : "Zama will review the refund and contact you."
+              );
+            } catch (error: any) {
+              Alert.alert("Error", error?.message || "Could not cancel this purchase.");
+            } finally {
+              setActionLoading(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleCompleteMeetupManually = async () => {
-    if (!transaction || !isBuyer) return;
+    if (!transaction || !isSeller) return;
 
     if (!manualQrValue.trim()) {
-      Alert.alert("Missing QR value", "Enter the seller QR value.");
+      Alert.alert("Missing code", "Enter the buyer's PIN or QR value.");
       return;
     }
 
@@ -569,57 +591,30 @@ export default function TransactionDetailsScreen() {
       return;
     }
 
-    if (transaction.qrCodeValue !== manualQrValue.trim()) {
-      Alert.alert("Invalid QR", "The QR value does not match.");
-      return;
-    }
-
-    if (
-      typeof transaction.qrExpiresAt === "number" &&
-      Date.now() > transaction.qrExpiresAt
-    ) {
-      Alert.alert("Expired", "This QR has expired.");
-      return;
-    }
-
     try {
       setMeetupLoading(true);
 
-      await safeUpdate({
-        status: "completed",
-        meetupStatus: "done",
-        escrowStatus: "ready_to_release",
-        lastActionBy: "buyer",
-      });
-
-      const productRef = doc(db, "products", transaction.productId);
-      await updateDoc(productRef, {
-        status: "sold",
-        isSold: true,
-        updatedAt: serverTimestamp(),
-      });
+      const code = manualQrValue.trim();
+      await runAction(
+        "completeMeetup",
+        code.startsWith("ZAMAQR-") ? { qrValue: code } : { pin: code }
+      );
 
       setManualQrValue("");
       Alert.alert("Success", "Transaction completed successfully.");
-    } catch {
-      Alert.alert("Error", "Could not complete meetup.");
+    } catch (error: any) {
+      Alert.alert("Error", error?.message || "Could not complete meetup.");
     } finally {
       setMeetupLoading(false);
     }
   };
 
   const handleOpenScanner = () => {
-    if (!transaction?.qrCodeValue) {
-      Alert.alert("Missing QR", "QR value is not ready yet.");
-      return;
-    }
+    if (!transaction) return;
 
     router.push({
       pathname: "/scanner/[id]",
-      params: {
-        id: transaction.id,
-        expected: transaction.qrCodeValue,
-      },
+      params: { id: transaction.id },
     });
   };
 
@@ -628,12 +623,12 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#f8fafc",
+          backgroundColor: Brand.color.surfaceContainerLow,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color={Brand.color.primary} />
       </View>
     );
   }
@@ -643,13 +638,13 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#f8fafc",
+          backgroundColor: Brand.color.surfaceContainerLow,
           alignItems: "center",
           justifyContent: "center",
           padding: 20,
         }}
       >
-        <Text style={{ color: "#64748b" }}>Transaction not found.</Text>
+        <Text style={{ color: Brand.color.onSurfaceVariant }}>Transaction not found.</Text>
       </View>
     );
   }
@@ -685,37 +680,43 @@ export default function TransactionDetailsScreen() {
     transaction.paymentStatus === "submitted" &&
     transaction.paymentMethod === "eft";
 
-  const sellerCanPrepareMeetup =
-    isSeller &&
-    transaction.status === "paid_secure" &&
+  const buyerCanPrepareMeetup =
+    isBuyer &&
     transaction.paymentStatus === "paid" &&
-    transaction.escrowStatus === "held";
+    (transaction.escrowStatus === "held" ||
+      (transaction.paymentMethod === "cash" &&
+        transaction.escrowStatus === "not_applicable")) &&
+    (transaction.status === "paid_secure" ||
+      (transaction.status === "meetup_ready" &&
+        (meetupCredentialsUnavailable ||
+          !transaction.qrExpiresAt ||
+          Date.now() > transaction.qrExpiresAt)));
 
   const meetupPrepared =
     transaction.status === "meetup_ready" &&
     transaction.meetupStatus === "ready";
 
-  const buyerCanCompleteMeetup = isBuyer && meetupPrepared;
+  const sellerCanCompleteMeetup = isSeller && meetupPrepared;
 
   return (
     <ScrollView
       contentContainerStyle={{
         padding: 18,
         paddingBottom: 40,
-        backgroundColor: "#f8fafc",
+        backgroundColor: Brand.color.surfaceContainerLow,
       }}
     >
       <View
         style={{
-          backgroundColor: "#0f172a",
+          backgroundColor: Brand.color.onSurface,
           borderRadius: 20,
           padding: 20,
         }}
       >
-        <Text style={{ color: "#cbd5e1", fontSize: 13 }}>Transaction Status</Text>
+        <Text style={{ color: Brand.color.outlineVariant, fontSize: 13 }}>Transaction Status</Text>
         <Text
           style={{
-            color: "#fff",
+            color: Brand.color.surfaceContainerLowest,
             fontSize: 28,
             fontWeight: "800",
             marginTop: 8,
@@ -723,7 +724,7 @@ export default function TransactionDetailsScreen() {
         >
           {statusLabel}
         </Text>
-        <Text style={{ color: "#94a3b8", marginTop: 10, lineHeight: 20 }}>
+        <Text style={{ color: Brand.color.outline, marginTop: 10, lineHeight: 20 }}>
           Pay by Cash on pickup, or by EFT with proof sent via WhatsApp —
           both are real, working options today.
         </Text>
@@ -732,20 +733,20 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           marginTop: 18,
-          backgroundColor: "#fff",
+          backgroundColor: Brand.color.surfaceContainerLowest,
           borderRadius: 18,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#e5e7eb",
+          borderColor: Brand.color.outlineVariant,
         }}
       >
-        <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+        <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
           Product
         </Text>
-        <Text style={{ marginTop: 12, color: "#0f172a", fontSize: 16 }}>
+        <Text style={{ marginTop: 12, color: Brand.color.onSurface, fontSize: 16 }}>
           {transaction.productTitle}
         </Text>
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           {transaction.location || "-"}
         </Text>
       </View>
@@ -753,61 +754,61 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           marginTop: 18,
-          backgroundColor: "#fff",
+          backgroundColor: Brand.color.surfaceContainerLowest,
           borderRadius: 18,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#e5e7eb",
+          borderColor: Brand.color.outlineVariant,
         }}
       >
-        <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+        <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
           Deal Amounts
         </Text>
 
-        <Text style={{ marginTop: 12, color: "#64748b" }}>
+        <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>
           Listed Price:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             N$ {Number(transaction.listedPrice).toFixed(2)}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Buyer Offer:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.buyerOfferAmount !== null
               ? `N$ ${Number(transaction.buyerOfferAmount).toFixed(2)}`
               : "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Counter Offer:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.counterOfferAmount !== null
               ? `N$ ${Number(transaction.counterOfferAmount).toFixed(2)}`
               : "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Accepted Amount:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.acceptedAmount !== null
               ? `N$ ${Number(transaction.acceptedAmount).toFixed(2)}`
               : "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Current Amount:{" "}
-          <Text style={{ color: "#2563eb", fontWeight: "800" }}>
+          <Text style={{ color: Brand.color.primary, fontWeight: "800" }}>
             N$ {Number(transaction.currentAmount).toFixed(2)}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Amount Due:{" "}
-          <Text style={{ color: "#16a34a", fontWeight: "800" }}>
+          <Text style={{ color: Brand.color.success, fontWeight: "800" }}>
             N$ {Number(amountDue).toFixed(2)}
           </Text>
         </Text>
@@ -816,63 +817,65 @@ export default function TransactionDetailsScreen() {
       <View
         style={{
           marginTop: 18,
-          backgroundColor: "#fff",
+          backgroundColor: Brand.color.surfaceContainerLowest,
           borderRadius: 18,
           padding: 16,
           borderWidth: 1,
-          borderColor: "#e5e7eb",
+          borderColor: Brand.color.outlineVariant,
         }}
       >
-        <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+        <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
           Secure Flow
         </Text>
 
-        <Text style={{ marginTop: 12, color: "#64748b" }}>
+        <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>
           Payment:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.paymentStatus}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Escrow:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-            {transaction.escrowStatus}
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
+            {transaction.escrowStatus === "not_applicable"
+              ? "n/a (cash)"
+              : transaction.escrowStatus}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Meetup:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.meetupStatus}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Payment Method:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.paymentMethod || "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Delivery Method:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.deliveryMethod || "-"}
           </Text>
         </Text>
 
-        <Text style={{ marginTop: 8, color: "#64748b" }}>
+        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           Reference:{" "}
-          <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
             {transaction.paymentReference || "-"}
           </Text>
         </Text>
 
         {transaction.devPaymentNote ? (
-          <Text style={{ marginTop: 8, color: "#64748b" }}>
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
             Note:{" "}
-            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
               {transaction.devPaymentNote}
             </Text>
           </Text>
@@ -883,14 +886,14 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Seller Actions
           </Text>
 
@@ -901,13 +904,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#16a34a",
+              backgroundColor: Brand.color.success,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Accept Offer
             </Text>
           </TouchableOpacity>
@@ -919,18 +922,18 @@ export default function TransactionDetailsScreen() {
               marginTop: 12,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#dc2626",
+              backgroundColor: Brand.color.error,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Reject Offer
             </Text>
           </TouchableOpacity>
 
-          <Text style={{ marginTop: 18, color: "#0f172a", fontWeight: "700" }}>
+          <Text style={{ marginTop: 18, color: Brand.color.onSurface, fontWeight: "700" }}>
             Or send a counter-offer
           </Text>
 
@@ -942,16 +945,16 @@ export default function TransactionDetailsScreen() {
             style={{
               marginTop: 12,
               borderWidth: 1,
-              borderColor: "#cbd5e1",
+              borderColor: Brand.color.outlineVariant,
               borderRadius: 14,
               paddingHorizontal: 14,
               height: 52,
-              color: "#0f172a",
-              backgroundColor: "#fff",
+              color: Brand.color.onSurface,
+              backgroundColor: Brand.color.surfaceContainerLowest,
             }}
           />
 
-          <Text style={{ marginTop: 8, color: "#94a3b8", fontSize: 12 }}>
+          <Text style={{ marginTop: 8, color: Brand.color.outline, fontSize: 12 }}>
             Lowest allowed counter for now: N$ {getMinimumCounter().toFixed(2)}
           </Text>
 
@@ -962,13 +965,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 14,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#2563eb",
+              backgroundColor: Brand.color.primary,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Send Counter-Offer
             </Text>
           </TouchableOpacity>
@@ -979,14 +982,14 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Buyer Actions
           </Text>
 
@@ -997,13 +1000,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#16a34a",
+              backgroundColor: Brand.color.success,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Accept Counter-Offer
             </Text>
           </TouchableOpacity>
@@ -1015,13 +1018,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 12,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#dc2626",
+              backgroundColor: Brand.color.error,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Reject Counter-Offer
             </Text>
           </TouchableOpacity>
@@ -1032,14 +1035,14 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Choose Payment Method
           </Text>
 
@@ -1052,9 +1055,9 @@ export default function TransactionDetailsScreen() {
                 borderRadius: 14,
                 borderWidth: 2,
                 borderColor:
-                  selectedPaymentMethod === "cash" ? "#0f172a" : "#e5e7eb",
+                  selectedPaymentMethod === "cash" ? Brand.color.onSurface : Brand.color.outlineVariant,
                 backgroundColor:
-                  selectedPaymentMethod === "cash" ? "#0f172a" : "#fff",
+                  selectedPaymentMethod === "cash" ? Brand.color.onSurface : Brand.color.surfaceContainerLowest,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -1062,7 +1065,7 @@ export default function TransactionDetailsScreen() {
               <Text
                 style={{
                   fontWeight: "700",
-                  color: selectedPaymentMethod === "cash" ? "#fff" : "#0f172a",
+                  color: selectedPaymentMethod === "cash" ? Brand.color.surfaceContainerLowest : Brand.color.onSurface,
                 }}
               >
                 Cash
@@ -1077,9 +1080,9 @@ export default function TransactionDetailsScreen() {
                 borderRadius: 14,
                 borderWidth: 2,
                 borderColor:
-                  selectedPaymentMethod === "eft" ? "#0f172a" : "#e5e7eb",
+                  selectedPaymentMethod === "eft" ? Brand.color.onSurface : Brand.color.outlineVariant,
                 backgroundColor:
-                  selectedPaymentMethod === "eft" ? "#0f172a" : "#fff",
+                  selectedPaymentMethod === "eft" ? Brand.color.onSurface : Brand.color.surfaceContainerLowest,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -1087,7 +1090,7 @@ export default function TransactionDetailsScreen() {
               <Text
                 style={{
                   fontWeight: "700",
-                  color: selectedPaymentMethod === "eft" ? "#fff" : "#0f172a",
+                  color: selectedPaymentMethod === "eft" ? Brand.color.surfaceContainerLowest : Brand.color.onSurface,
                 }}
               >
                 EFT (Bank Transfer)
@@ -1099,12 +1102,12 @@ export default function TransactionDetailsScreen() {
             <View
               style={{
                 marginTop: 16,
-                backgroundColor: "#f8fafc",
+                backgroundColor: Brand.color.surfaceContainerLow,
                 borderRadius: 14,
                 padding: 14,
               }}
             >
-              <Text style={{ fontWeight: "700", color: "#0f172a", marginBottom: 8 }}>
+              <Text style={{ fontWeight: "700", color: Brand.color.onSurface, marginBottom: 8 }}>
                 Pay N$ {Number(amountDue).toFixed(2)} to one of these accounts:
               </Text>
 
@@ -1112,30 +1115,30 @@ export default function TransactionDetailsScreen() {
                 <View
                   key={account.bankName}
                   style={{
-                    backgroundColor: "#fff",
+                    backgroundColor: Brand.color.surfaceContainerLowest,
                     borderRadius: 12,
                     padding: 12,
                     marginBottom: 10,
                     borderWidth: 1,
-                    borderColor: "#e5e7eb",
+                    borderColor: Brand.color.outlineVariant,
                   }}
                 >
-                  <Text style={{ fontWeight: "800", color: "#0f172a" }}>
+                  <Text style={{ fontWeight: "800", color: Brand.color.onSurface }}>
                     {account.bankName}
                   </Text>
-                  <Text style={{ marginTop: 4, color: "#64748b" }}>
+                  <Text style={{ marginTop: 4, color: Brand.color.onSurfaceVariant }}>
                     Account Holder: {account.accountHolder}
                   </Text>
-                  <Text style={{ marginTop: 2, color: "#64748b" }}>
+                  <Text style={{ marginTop: 2, color: Brand.color.onSurfaceVariant }}>
                     Account Number: {account.accountNumber}
                   </Text>
-                  <Text style={{ marginTop: 2, color: "#64748b" }}>
+                  <Text style={{ marginTop: 2, color: Brand.color.onSurfaceVariant }}>
                     Branch Code: {account.branchCode}
                   </Text>
                 </View>
               ))}
 
-              <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+              <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
                 Use this as your payment reference:
               </Text>
               <Text
@@ -1143,7 +1146,7 @@ export default function TransactionDetailsScreen() {
                   marginTop: 4,
                   fontSize: 18,
                   fontWeight: "900",
-                  color: "#2563eb",
+                  color: Brand.color.primary,
                 }}
               >
                 {paymentReference}
@@ -1155,21 +1158,21 @@ export default function TransactionDetailsScreen() {
                   marginTop: 14,
                   height: 52,
                   borderRadius: 14,
-                  backgroundColor: "#16a34a",
+                  backgroundColor: Brand.color.success,
                   alignItems: "center",
                   justifyContent: "center",
                   flexDirection: "row",
                   gap: 8,
                 }}
               >
-                <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+                <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
                   {whatsappOpened
                     ? "WhatsApp Opened ✓ — Send Again"
                     : "Already Paid? Send Proof via WhatsApp"}
                 </Text>
               </TouchableOpacity>
 
-              <Text style={{ marginTop: 10, color: "#94a3b8", fontSize: 12, lineHeight: 17 }}>
+              <Text style={{ marginTop: 10, color: Brand.color.outline, fontSize: 12, lineHeight: 17 }}>
                 This opens WhatsApp with your reference pre-filled. Attach a
                 screenshot of your payment there, then come back and tap
                 Confirm below.
@@ -1177,7 +1180,7 @@ export default function TransactionDetailsScreen() {
             </View>
           )}
 
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a", marginTop: 20 }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface, marginTop: 20 }}>
             Choose Delivery Method
           </Text>
 
@@ -1190,9 +1193,9 @@ export default function TransactionDetailsScreen() {
                 borderRadius: 14,
                 borderWidth: 2,
                 borderColor:
-                  selectedDeliveryMethod === "pickup" ? "#0f172a" : "#e5e7eb",
+                  selectedDeliveryMethod === "pickup" ? Brand.color.onSurface : Brand.color.outlineVariant,
                 backgroundColor:
-                  selectedDeliveryMethod === "pickup" ? "#0f172a" : "#fff",
+                  selectedDeliveryMethod === "pickup" ? Brand.color.onSurface : Brand.color.surfaceContainerLowest,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -1200,7 +1203,7 @@ export default function TransactionDetailsScreen() {
               <Text
                 style={{
                   fontWeight: "700",
-                  color: selectedDeliveryMethod === "pickup" ? "#fff" : "#0f172a",
+                  color: selectedDeliveryMethod === "pickup" ? Brand.color.surfaceContainerLowest : Brand.color.onSurface,
                 }}
               >
                 In-Person Pickup
@@ -1219,13 +1222,13 @@ export default function TransactionDetailsScreen() {
                 height: 56,
                 borderRadius: 14,
                 borderWidth: 2,
-                borderColor: "#e5e7eb",
-                backgroundColor: "#f3f4f6",
+                borderColor: Brand.color.outlineVariant,
+                backgroundColor: Brand.color.surfaceContainerLow,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Text style={{ fontWeight: "700", color: "#9ca3af" }}>
+              <Text style={{ fontWeight: "700", color: Brand.color.outline }}>
                 Delivery (Coming Soon)
               </Text>
             </TouchableOpacity>
@@ -1238,12 +1241,12 @@ export default function TransactionDetailsScreen() {
             style={{
               marginTop: 16,
               borderWidth: 1,
-              borderColor: "#cbd5e1",
+              borderColor: Brand.color.outlineVariant,
               borderRadius: 14,
               paddingHorizontal: 14,
               height: 52,
-              color: "#0f172a",
-              backgroundColor: "#fff",
+              color: Brand.color.onSurface,
+              backgroundColor: Brand.color.surfaceContainerLowest,
             }}
           />
 
@@ -1254,13 +1257,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 52,
               borderRadius: 14,
-              backgroundColor: "#0f172a",
+              backgroundColor: Brand.color.onSurface,
               alignItems: "center",
               justifyContent: "center",
               opacity: paymentLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 16 }}>
               {paymentLoading ? "Confirming..." : "Confirm Payment"}
             </Text>
           </TouchableOpacity>
@@ -1271,18 +1274,18 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Seller Payment Review
           </Text>
 
-          <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
             Buyer has confirmed cash payment. Confirm it once received to continue to meetup.
           </Text>
 
@@ -1293,13 +1296,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#16a34a",
+              backgroundColor: Brand.color.success,
               alignItems: "center",
               justifyContent: "center",
               opacity: paymentLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Confirm Payment
             </Text>
           </TouchableOpacity>
@@ -1311,13 +1314,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 12,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#dc2626",
+              backgroundColor: Brand.color.error,
               alignItems: "center",
               justifyContent: "center",
               opacity: paymentLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Reject Payment
             </Text>
           </TouchableOpacity>
@@ -1328,40 +1331,59 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fffbeb",
+            backgroundColor: Brand.color.warningContainer,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#fde68a",
+            borderColor: Brand.color.warningContainer,
           }}
         >
-          <Text style={{ fontSize: 16, fontWeight: "700", color: "#92400e" }}>
+          <Text style={{ fontSize: 16, fontWeight: "700", color: Brand.color.onWarningContainer }}>
             Waiting for Zama to confirm this EFT payment
           </Text>
-          <Text style={{ marginTop: 8, color: "#92400e", lineHeight: 20 }}>
+          <Text style={{ marginTop: 8, color: Brand.color.onWarningContainer, lineHeight: 20 }}>
             Zama checks the bank account and will confirm shortly. Neither
             the buyer nor the seller needs to do anything else right now.
           </Text>
         </View>
       )}
 
-      {sellerCanPrepareMeetup && (
+      {canCancelPaid && (
+        <TouchableOpacity
+          onPress={handleCancelPaid}
+          disabled={actionLoading}
+          style={{
+            marginTop: 18,
+            height: 48,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: Brand.color.error,
+            alignItems: "center",
+            justifyContent: "center",
+            opacity: actionLoading ? 0.6 : 1,
+          }}
+        >
+          <Text style={{ color: Brand.color.error, fontWeight: "700" }}>Cancel purchase</Text>
+        </TouchableOpacity>
+      )}
+
+      {buyerCanPrepareMeetup && (
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
-            Seller Meetup Control
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
+            Meetup Handover
           </Text>
 
-          <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
-            Prepare the meetup only when you are ready to meet the buyer in person.
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
+            Generate your meetup code only when you are with the seller and happy with the item. You will give the code to the seller, which completes the deal.
           </Text>
 
           <TouchableOpacity
@@ -1371,51 +1393,68 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 52,
               borderRadius: 14,
-              backgroundColor: "#7c3aed",
+              backgroundColor: Brand.color.primary,
               alignItems: "center",
               justifyContent: "center",
               opacity: meetupLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
-              {meetupLoading ? "Preparing..." : "Prepare Meetup"}
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 16 }}>
+              {meetupLoading ? "Generating..." : "Generate Meetup Code"}
             </Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {meetupPrepared && (
+      {meetupPrepared && isBuyer && (
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
-            Meetup Ready
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
+            Your Meetup Code
           </Text>
 
-          <Text style={{ marginTop: 10, color: "#64748b" }}>
-            QR Value:{" "}
-            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-              {transaction.qrCodeValue || "-"}
-            </Text>
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
+            {transaction.paymentMethod === "cash"
+              ? "Give this code to the seller only when you are happy with the item. It confirms the sale is complete."
+              : "Give this code to the seller only when you are happy with the item. Giving it authorises Zama to release your payment to the seller. Do not share it before."}
           </Text>
 
-          <Text style={{ marginTop: 8, color: "#64748b" }}>
-            Seller PIN:{" "}
-            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
-              {transaction.sellerPin || "-"}
-            </Text>
+          <View style={{ marginTop: 14 }}>
+            {meetupCredentials?.qrCodeValue ? (
+              <MeetupQrCode value={meetupCredentials.qrCodeValue} />
+            ) : (
+              <Text style={{ textAlign: "center", color: Brand.color.onSurfaceVariant }}>Loading code...</Text>
+            )}
+          </View>
+
+          <Text style={{ marginTop: 14, color: Brand.color.onSurfaceVariant, textAlign: "center" }}>
+            Or tell the seller this PIN
           </Text>
 
-          <Text style={{ marginTop: 8, color: "#64748b" }}>
+          <Text
+            style={{
+              marginTop: 4,
+              fontSize: 32,
+              fontWeight: "800",
+              letterSpacing: 8,
+              textAlign: "center",
+              color: Brand.color.onSurface,
+            }}
+          >
+            {meetupCredentials?.meetupPin || "----"}
+          </Text>
+
+          <Text style={{ marginTop: 14, color: Brand.color.onSurfaceVariant }}>
             Expires At:{" "}
-            <Text style={{ color: "#0f172a", fontWeight: "700" }}>
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
               {transaction.qrExpiresAt
                 ? new Date(transaction.qrExpiresAt).toLocaleString()
                 : "-"}
@@ -1424,24 +1463,24 @@ export default function TransactionDetailsScreen() {
         </View>
       )}
 
-      {buyerCanCompleteMeetup && (
+      {sellerCanCompleteMeetup && (
         <>
           <View
             style={{
               marginTop: 18,
-              backgroundColor: "#fff",
+              backgroundColor: Brand.color.surfaceContainerLowest,
               borderRadius: 18,
               padding: 16,
               borderWidth: 1,
-              borderColor: "#e5e7eb",
+              borderColor: Brand.color.outlineVariant,
             }}
           >
-            <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
-              Buyer QR Scanner
+            <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
+              Scan the Buyer's Code
             </Text>
 
-            <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
-              Scan the seller QR in person to complete the transaction.
+            <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
+              Scan the QR code on the buyer's phone to complete the transaction. Only ask for it once you have handed over the item.
             </Text>
 
             <TouchableOpacity
@@ -1450,12 +1489,12 @@ export default function TransactionDetailsScreen() {
                 marginTop: 16,
                 height: 52,
                 borderRadius: 14,
-                backgroundColor: "#2563eb",
+                backgroundColor: Brand.color.primary,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+              <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 16 }}>
                 Open QR Scanner
               </Text>
             </TouchableOpacity>
@@ -1464,34 +1503,34 @@ export default function TransactionDetailsScreen() {
           <View
             style={{
               marginTop: 18,
-              backgroundColor: "#fff",
+              backgroundColor: Brand.color.surfaceContainerLowest,
               borderRadius: 18,
               padding: 16,
               borderWidth: 1,
-              borderColor: "#e5e7eb",
+              borderColor: Brand.color.outlineVariant,
             }}
           >
-            <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
-              Buyer Manual Fallback
+            <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
+              Enter the Buyer's PIN
             </Text>
 
-            <Text style={{ marginTop: 8, color: "#64748b", lineHeight: 20 }}>
-              If scanning fails, type the seller QR value below.
+            <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
+              If scanning fails, type the buyer's 4-digit PIN below.
             </Text>
 
             <TextInput
               value={manualQrValue}
               onChangeText={setManualQrValue}
-              placeholder="Paste or type seller QR value"
+              placeholder="Buyer PIN or QR value"
               style={{
                 marginTop: 14,
                 borderWidth: 1,
-                borderColor: "#cbd5e1",
+                borderColor: Brand.color.outlineVariant,
                 borderRadius: 14,
                 paddingHorizontal: 14,
                 height: 52,
-                color: "#0f172a",
-                backgroundColor: "#fff",
+                color: Brand.color.onSurface,
+                backgroundColor: Brand.color.surfaceContainerLowest,
               }}
             />
 
@@ -1502,14 +1541,14 @@ export default function TransactionDetailsScreen() {
                 marginTop: 16,
                 height: 52,
                 borderRadius: 14,
-                backgroundColor: "#16a34a",
+                backgroundColor: Brand.color.success,
                 alignItems: "center",
                 justifyContent: "center",
                 opacity: meetupLoading ? 0.7 : 1,
               }}
             >
-              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
-                {meetupLoading ? "Completing..." : "Complete Meetup Manually"}
+              <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 16 }}>
+                {meetupLoading ? "Completing..." : "Complete Transaction"}
               </Text>
             </TouchableOpacity>
           </View>
@@ -1520,14 +1559,14 @@ export default function TransactionDetailsScreen() {
         <View
           style={{
             marginTop: 18,
-            backgroundColor: "#fff",
+            backgroundColor: Brand.color.surfaceContainerLowest,
             borderRadius: 18,
             padding: 16,
             borderWidth: 1,
-            borderColor: "#e5e7eb",
+            borderColor: Brand.color.outlineVariant,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#0f172a" }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>
             Buyer Control
           </Text>
 
@@ -1538,13 +1577,13 @@ export default function TransactionDetailsScreen() {
               marginTop: 16,
               height: 50,
               borderRadius: 14,
-              backgroundColor: "#dc2626",
+              backgroundColor: Brand.color.error,
               alignItems: "center",
               justifyContent: "center",
               opacity: actionLoading ? 0.7 : 1,
             }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Cancel Purchase Request
             </Text>
           </TouchableOpacity>

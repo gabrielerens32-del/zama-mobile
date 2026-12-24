@@ -3,8 +3,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Anonymous Firebase sessions may browse public marketplace listings.
-    // They are not treated as signed-in accounts for private data or writes.
+    // Any Firebase session (including anonymous guests) may read public
+    // marketplace listings. Registered accounts are required for private
+    // data and all user-owned or money-related operations.
     function hasFirebaseSession() {
       return request.auth != null;
     }
@@ -47,84 +48,152 @@ service cloud.firestore {
     // ---- products (general marketplace listings) ----
     match /products/{productId} {
       allow read: if hasFirebaseSession();
+      // reservedTransactionId is set by Cloud Functions while a buyer has an
+      // open paid transaction on this listing. While it is set, the seller
+      // cannot edit or delete the listing, and cannot set or clear it.
       allow create: if isSignedIn()
         && request.resource.data.sellerId == request.auth.uid
-        && !('sellerPhone' in request.resource.data);
-      allow update, delete: if isOwner(resource.data.sellerId);
+        && !('sellerPhone' in request.resource.data)
+        && !('reservedTransactionId' in request.resource.data)
+        && !('inspection' in request.resource.data);
+      allow update: if isOwner(resource.data.sellerId)
+        && request.resource.data.sellerId == resource.data.sellerId
+        && !('sellerPhone' in request.resource.data)
+        && resource.data.get('reservedTransactionId', null) == null
+        && !('reservedTransactionId' in request.resource.data)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['inspection']);
+      allow delete: if isOwner(resource.data.sellerId)
+        && resource.data.get('reservedTransactionId', null) == null;
+    }
+
+    // ---- agents and inspections ----
+    // Agents are added and managed only by administrators (manageAgent), and
+    // every inspection change goes through the manageInspection Cloud Function.
+    match /agents/{agentId} {
+      allow read: if isOwner(agentId) || isAdmin();
+      allow write: if false;
+    }
+
+    // The buyer who asked, the seller, the assigned agent and administrators
+    // can see an inspection. Once it has passed, anyone signed in can read it,
+    // because the report backs the INSPECTED badge on the listing.
+    match /inspections/{inspectionId} {
+      allow read: if isSignedIn()
+        && (resource.data.requesterId == request.auth.uid
+            || resource.data.sellerId == request.auth.uid
+            || resource.data.get('agentId', null) == request.auth.uid
+            || resource.data.status == 'INSPECTED'
+            || isAdmin());
+      allow write: if false;
+    }
+
+    // How to reach the seller and buyer: only the assigned agent and admins.
+    match /inspectionContacts/{inspectionId} {
+      allow read: if isSignedIn()
+        && (resource.data.agentId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // Who paid the inspection fee and how: administrators only.
+    match /inspectionPayments/{inspectionId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ---- commission receivables ----
+    // The commission a seller owes for one cash sale or food order, and how
+    // much of it Zama has collected. Written only by Cloud Functions.
+    match /commissionReceivables/{receivableId} {
+      allow read: if isSignedIn()
+        && (resource.data.sellerId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // ---- seller wallets and ledger ----
+    // Money figures are written only by Cloud Functions. A seller can read
+    // their own wallet and statement; administrators can read all of them.
+    match /sellerWallets/{sellerId} {
+      allow read: if isOwner(sellerId) || isAdmin();
+      allow write: if false;
+    }
+
+    match /walletLedger/{entryId} {
+      allow read: if isSignedIn()
+        && (resource.data.sellerId == request.auth.uid || isAdmin());
+      allow write: if false;
     }
 
     // ---- foods (fresh food listings) ----
+    // Ratings and reviews are written only by the submitFoodReview Cloud
+    // Function. Stock is changed only by placeFoodOrder and
+    // updateFoodOrderStatus. Sellers keep control of their own listing.
     match /foods/{foodId} {
       allow read: if hasFirebaseSession();
       allow create: if isSignedIn()
-        && request.resource.data.sellerId == request.auth.uid;
+        && request.resource.data.sellerId == request.auth.uid
+        && request.resource.data.get('reviews', 0) == 0
+        && request.resource.data.get('reviewList', []).size() == 0
+        && request.resource.data.get('rating', 0) == 0
+        && !('sellerPhone' in request.resource.data);
       allow update: if isOwner(resource.data.sellerId)
-        || (isSignedIn()
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['reviewList', 'rating', 'reviews']));
+        && request.resource.data.sellerId == resource.data.sellerId
+        && !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['rating', 'reviews', 'reviewList']);
       allow delete: if isOwner(resource.data.sellerId);
     }
 
     // ---- foodOrders ----
+    // Participants may read their own orders. Orders are created and moved
+    // between statuses only by Cloud Functions, so a client cannot choose
+    // its own price or skip a status.
     match /foodOrders/{orderId} {
       allow read: if isSignedIn()
         && (request.auth.uid == resource.data.buyerId
             || request.auth.uid == resource.data.sellerId);
-      allow create: if isSignedIn()
-        && request.resource.data.buyerId == request.auth.uid;
-      allow update: if isSignedIn()
-        && (request.auth.uid == resource.data.buyerId
-            || request.auth.uid == resource.data.sellerId)
-        && request.resource.data.buyerId == resource.data.buyerId
-        && request.resource.data.sellerId == resource.data.sellerId
-        && request.resource.data.foodId == resource.data.foodId
-        && request.resource.data.totalPrice == resource.data.totalPrice;
-      allow delete: if false;
+      allow create, update, delete: if false;
+
+      // Order chat. Messages are written only by the sendFoodMessage Cloud
+      // Function, which sets the sender from the signed-in user and blocks
+      // contact details. Only the buyer and seller of the order can read them.
+      match /messages/{messageId} {
+        allow read: if isSignedIn()
+          && (request.auth.uid == get(/databases/$(database)/documents/foodOrders/$(orderId)).data.buyerId
+              || request.auth.uid == get(/databases/$(database)/documents/foodOrders/$(orderId)).data.sellerId);
+        allow write: if false;
+      }
     }
 
-    // ---- foodMessages (order chat) ----
-    match /foodMessages/{messageId} {
+    // ---- Looking For buyer requests and seller responses ----
+    // Requests are visible to registered marketplace users. Only the owner
+    // can close or remove a request; responses are written by a callable
+    // Cloud Function so the requester and seller identity cannot be forged.
+    match /lookingForRequests/{requestId} {
+      allow read: if isSignedIn();
+      allow create: if false; // Requests are validated and written by createLookingForRequest.
+      allow update: if isOwner(resource.data.requesterId)
+        && request.resource.data.requesterId == resource.data.requesterId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['open', 'closed'];
+      allow delete: if isOwner(resource.data.requesterId);
+    }
+
+    match /lookingForResponses/{responseId} {
       allow read: if isSignedIn()
-        && request.auth.uid in resource.data.participants;
-      allow create: if isSignedIn()
-        && request.auth.uid == request.resource.data.senderId
-        && request.auth.uid in request.resource.data.participants;
-      allow update, delete: if false;
+        && (resource.data.requesterId == request.auth.uid
+            || resource.data.sellerId == request.auth.uid);
+      allow write: if false;
     }
 
-    // ---- transactions (payment / meetup records AND buyer-seller negotiation) ----
+    // ---- transactions (payment / meetup records AND negotiation) ----
     match /transactions/{transactionId} {
       allow read: if isSignedIn()
         && (request.auth.uid == resource.data.buyerId
             || request.auth.uid == resource.data.sellerId
             || isAdmin());
 
-      allow create: if isSignedIn()
-        && request.resource.data.buyerId == request.auth.uid
-        && request.resource.data.sellerId != request.auth.uid;
-
-      // Buyer/seller can update as part of the normal negotiation/cash flow,
-      // with deal terms locked. Admin may ALSO update — but only the
-      // payment-review fields, for confirming/rejecting an EFT payment — never
-      // the deal terms either.
-      allow update: if isSignedIn()
-        && (
-          (
-            (request.auth.uid == resource.data.buyerId
-              || request.auth.uid == resource.data.sellerId)
-            && request.resource.data.buyerId == resource.data.buyerId
-            && request.resource.data.sellerId == resource.data.sellerId
-            && request.resource.data.productId == resource.data.productId
-          )
-          ||
-          (
-            isAdmin()
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['status', 'paymentStatus', 'escrowStatus', 'lastActionBy', 'updatedAt'])
-          )
-        );
-
-      allow delete: if false;
+      // Transaction creation and every state transition are handled by
+      // authenticated Cloud Functions using the Admin SDK.
+      allow create, update, delete: if false;
     }
 
     // ---- notifications ----
@@ -143,6 +212,11 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.reporterId == request.auth.uid;
       allow update, delete: if false;
+    }
+
+    // Meetup QR tokens and seller PINs are private server-only secrets.
+    match /transactionMeetupSecrets/{transactionId} {
+      allow read, write: if false;
     }
 
     // ---- otps and rate-limit tracking (Cloud Functions only) ----

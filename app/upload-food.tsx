@@ -1,4 +1,5 @@
 import {
+  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -15,10 +16,12 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 
 import { auth } from '../lib/firebase';
+import { uploadImageAsync } from '../lib/uploadImage';
 
 import { useFood } from '../context/FoodContext';
 
 import { DeliveryOption } from '../types/FoodItem';
+import { Brand } from "../constants/brand";
 
 export default function UploadFoodScreen() {
   const { addFood } =
@@ -41,6 +44,9 @@ export default function UploadFoodScreen() {
 
   const [images, setImages] =
     useState<string[]>([]);
+
+  const [uploading, setUploading] =
+    useState(false);
 
   const [delivery, setDelivery] =
     useState<DeliveryOption>(
@@ -67,7 +73,9 @@ export default function UploadFoodScreen() {
 
             allowsMultipleSelection: true,
 
-            quality: 1,
+            selectionLimit: 5,
+
+            quality: 0.7,
           }
         );
 
@@ -88,10 +96,35 @@ export default function UploadFoodScreen() {
         !name ||
         !price ||
         !quantity ||
-        images.length === 0
+        images.length === 0 ||
+        uploading
       ) {
         return;
       }
+
+      if (!currentUser?.uid) {
+        Alert.alert(
+          'Please sign in',
+          'You need to be signed in to list food.'
+        );
+        return;
+      }
+
+      try {
+        setUploading(true);
+
+        // Photos from the picker are files on this phone. Upload them so
+        // everyone else can see them; only the stored URLs go in the listing.
+        const uploadedImages =
+          await Promise.all(
+            images.map(
+              (uri, index) =>
+                uploadImageAsync(
+                  uri,
+                  `food-images/${currentUser.uid}/${Date.now()}-${index}.jpg`
+                )
+            )
+          );
 
       await addFood({
         sellerId:
@@ -102,16 +135,13 @@ export default function UploadFoodScreen() {
           currentUser?.displayName ||
           'Seller',
 
-        sellerPhone:
-          '0812345678',
-
         name,
 
         price,
 
-        image: images[0],
+        image: uploadedImages[0],
 
-        images,
+        images: uploadedImages,
 
         category,
 
@@ -122,7 +152,7 @@ export default function UploadFoodScreen() {
         quantity:
           Number(quantity),
 
-        rating: 5,
+        rating: 0,
 
         reviews: 0,
 
@@ -133,6 +163,14 @@ export default function UploadFoodScreen() {
       });
 
       router.back();
+      } catch {
+        Alert.alert(
+          'Upload failed',
+          'Could not upload your food listing. Please check your connection and try again.'
+        );
+      } finally {
+        setUploading(false);
+      }
     };
 
   return (
@@ -291,13 +329,19 @@ export default function UploadFoodScreen() {
       </ScrollView>
 
       <TouchableOpacity
-        style={styles.uploadButton}
+        style={[
+          styles.uploadButton,
+          uploading && { opacity: 0.6 },
+        ]}
         onPress={handleUpload}
+        disabled={uploading}
       >
         <Text
           style={styles.uploadText}
         >
-          Upload Food
+          {uploading
+            ? 'Uploading...'
+            : 'Upload Food'}
         </Text>
       </TouchableOpacity>
     </ScrollView>
@@ -308,7 +352,7 @@ const styles =
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: '#fff',
+      backgroundColor: Brand.color.surfaceContainerLowest,
       padding: 20,
       paddingTop: 50,
     },
@@ -321,7 +365,7 @@ const styles =
 
     input: {
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       borderRadius: 12,
       paddingHorizontal: 15,
       height: 55,
@@ -337,7 +381,7 @@ const styles =
 
     categoryButton: {
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       paddingHorizontal: 18,
       paddingVertical: 12,
       borderRadius: 30,
@@ -346,21 +390,21 @@ const styles =
 
     selectedCategory: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
     },
 
     categoryText: {
-      color: '#333',
+      color: Brand.color.onSurface,
       fontWeight: '600',
     },
 
     selectedCategoryText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
     },
 
     deliveryButton: {
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       padding: 15,
       borderRadius: 12,
       marginBottom: 12,
@@ -368,22 +412,22 @@ const styles =
 
     selectedDelivery: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
     },
 
     deliveryText: {
       fontSize: 16,
-      color: '#444',
+      color: Brand.color.onSurfaceVariant,
     },
 
     selectedText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
     },
 
     imageButton: {
       backgroundColor:
-        '#222',
+        Brand.color.onSurface,
       padding: 15,
       borderRadius: 12,
       marginTop: 20,
@@ -391,7 +435,7 @@ const styles =
     },
 
     imageButtonText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
     },
 
@@ -404,7 +448,7 @@ const styles =
 
     uploadButton: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       padding: 18,
       borderRadius: 14,
       alignItems: 'center',
@@ -412,7 +456,7 @@ const styles =
     },
 
     uploadText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontSize: 18,
       fontWeight: 'bold',
     },

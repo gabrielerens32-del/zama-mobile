@@ -1,50 +1,96 @@
-# Welcome to your Expo app 👋
+# Zama
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Zama is a Namibia-wide buy-and-sell marketplace for everyday buyers and sellers. The mobile application is built with Expo / React Native, Firebase Authentication, Cloud Firestore, Cloud Storage and Cloud Functions.
 
-## Get started
+## Current application areas
 
-1. Install dependencies
+- **Marketplace:** browse listings, search, category selection, town/university/price filters, product details, offers and transaction records.
+- **Selling:** publish products with images/video, manage My Listings, edit details, mark items sold and remove listings.
+- **Looking For:** buyers can publish wanted-item requests; sellers respond with a message and an active listing they own, and the requester is notified with a link to view the item.
+- **Food:** food listings, server-controlled orders and stock updates, order chat and reviews.
+- **Transactions:** cash/EFT records, server-controlled escrow state, meetup QR/PIN confirmation and buyer-authorised release.
+- **Seller wallet:** server-maintained ledger, commission receivables, debt offsets and admin-recorded payouts.
+- **Zama Agents:** admin-managed agents, town assignments, inspection reports and the INSPECTED listing badge.
+- **Administration:** operations dashboard, user/listing/report review, EFT review, wallet payouts, agent management and inspection management. User/listing/report screens are currently read-only; moderation actions are not yet exposed in the app.
 
-   ```bash
-   npm install
-   ```
+The app currently supports temporary Firebase guest browsing. Guest sessions can browse public marketplace content; protected writes and transaction actions require a registered account.
 
-2. Start the app
+## Technology
 
-   ```bash
-   npx expo start
-   ```
+- Expo SDK 57 / React Native
+- TypeScript
+- Expo Router
+- Firebase Authentication
+- Cloud Firestore and Firestore Security Rules
+- Firebase Storage and Storage Rules
+- Firebase Cloud Functions (Node.js 22)
+- EAS Build
 
-In the output, you'll find options to open the app in a
+## Local development
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+Use Node.js 24.12.0 or later and npm. The app and Cloud Functions are verified against Node 24.
 
 ```bash
-npm run reset-project
+npm ci
+npx expo start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+For Android preview builds:
 
-## Learn more
+```bash
+npm install -g eas-cli
+eas build --platform android --profile preview
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+The EAS CLI version must satisfy the minimum version in `eas.json`.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+For a production Android App Bundle:
 
-## Join the community
+```bash
+eas build --platform android --profile production
+```
 
-Join our community of developers creating universal apps.
+## Cloud Functions
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+cd functions
+npm ci
+npm test
+```
+
+The Functions test command compiles TypeScript and runs the Node test suite.
+
+## Firestore rules tests
+
+From the repository root:
+
+```bash
+npm run test:rules
+```
+
+This starts the Firestore emulator and runs the security-rule tests. The tests use a demo project ID and do not deploy rules to the live Firebase project.
+
+## Firebase deployment
+
+The repository is configured for the existing Firebase project in `.firebaserc`. Review the target project and the pending changes before deploying.
+
+```bash
+firebase deploy --only firestore:rules,firestore:indexes
+firebase deploy --only functions
+```
+
+Do not deploy Functions or rules to the live project until the release candidate has passed CI and the production change has been reviewed.
+
+## Payment and delivery status
+
+Current payment handling is based on the manual EFT/cash flows shown in the app. A payment gateway, automated split payouts and a live courier-provider integration are not included in this release candidate. Do not advertise card payments or automated delivery until those integrations are completed and verified.
+
+For cash deals, Zama does not hold the cash paid directly to a Seller. The relevant commission is recorded in the seller ledger as a receivable. For held EFT transactions, release requires the Buyer's explicit authorisation; funds must not be released merely because time has passed.
+
+## Legal and launch checklist
+
+The in-app Terms, Privacy Policy, Seller Declaration, Prohibited Items Policy, Refund & Dispute Policy and Community Guidelines are drafts for the Zama service. They require final business details and review by a qualified Namibian lawyer before public launch.
+
+Before store submission, complete the real support and banking details, public privacy-policy and account-deletion URLs, Google Play declarations, EAS production build, physical-device testing and production monitoring.
+
+See [ZAMA-ROADMAP-v3.md](./ZAMA-ROADMAP-v3.md) for the detailed roadmap and launch audit.

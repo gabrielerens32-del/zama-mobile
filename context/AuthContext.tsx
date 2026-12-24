@@ -1,4 +1,5 @@
 import { onAuthStateChanged, signInAnonymously, signOut, User } from "firebase/auth";
+import { unregisterPushNotifications } from "../lib/pushNotifications";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { auth } from "../lib/firebase";
 
@@ -32,16 +33,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Temporary guest access: create a Firebase anonymous session so the
-      // marketplace can load public listings without asking for login.
+      // Temporary guest mode: persisted Firebase anonymous auth enables
+      // public marketplace reads; Firestore rules restrict guest writes.
       try {
-        const credential = await signInAnonymously(auth);
-        if (mounted) setUser(credential.user);
+        await signInAnonymously(auth);
       } catch (error) {
         console.error("Could not start Zama guest session:", error);
-        if (mounted) setUser(null);
-      } finally {
-        if (mounted) setLoading(false);
+        if (mounted) {
+          setUser(null);
+          setLoading(false);
+        }
       }
     });
 
@@ -52,7 +53,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = async () => {
-    // In temporary guest mode, signing out returns the app to guest browsing.
+    // Must happen while still signed in, so this phone stops getting their notifications.
+    await unregisterPushNotifications();
     await signOut(auth);
   };
 

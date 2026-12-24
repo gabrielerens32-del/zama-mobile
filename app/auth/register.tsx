@@ -11,6 +11,7 @@ import {
   TextInput,
   TouchableOpacity
 } from "react-native";
+import ZamaLogo from "../../components/ZamaLogo";
 import { Brand } from "../../constants/brand";
 import { auth, db } from "../../lib/firebase";
 import { uploadImageAsync } from "../../lib/uploadImage";
@@ -89,10 +90,7 @@ export default function Register() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Image
-        source={require("../../assets/images/zama-logo.png")}
-        style={styles.logo}
-      />
+      <ZamaLogo width={160} style={styles.logo} />
 
       <Text style={styles.title}>Complete Your Profile</Text>
       <Text style={styles.subtitle}>
@@ -144,9 +142,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   logo: {
-    width: 160,
-    height: 64,
-    resizeMode: "contain",
     marginBottom: 16,
     alignSelf: "center",
   },

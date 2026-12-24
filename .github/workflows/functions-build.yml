@@ -28,6 +28,13 @@ on:
       - "package.json"
       - "package-lock.json"
       - "tests/**"
+      - "app/**"
+      - "components/**"
+      - "constants/**"
+      - "context/**"
+      - "hooks/**"
+      - "lib/**"
+      - "types/**"
       - ".github/workflows/functions-build.yml"
 
 # CI is read-only: dependency lockfiles must be updated and committed by developers.

@@ -641,17 +641,17 @@ export const deleteAccount = onCall(async (request) => {
       await batch.commit();
     }
 
-    const privacyUpdates: Array<{ ref: DocumentReference; data: Record<string, unknown> }> = [];
+    const privacyUpdates: Array<{ ref: DocumentReference; data: Record<string, any> }> = [];
     for (const item of transactionDocs.values()) {
       const data = item.data();
-      const patch: Record<string, unknown> = {};
+      const patch: Record<string, any> = {};
       if (data.buyerId === uid) patch.buyerPhone = FieldValue.delete();
       if (data.sellerId === uid) patch.sellerPhone = FieldValue.delete();
       if (Object.keys(patch).length) privacyUpdates.push({ ref: item.ref, data: patch });
     }
     for (const item of foodOrderDocs.values()) {
       const data = item.data();
-      const patch: Record<string, unknown> = {};
+      const patch: Record<string, any> = {};
       if (data.buyerId === uid) {
         patch.buyerName = "Deleted user";
         patch.buyerPhone = FieldValue.delete();

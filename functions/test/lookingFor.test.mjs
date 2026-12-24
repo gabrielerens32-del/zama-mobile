@@ -7,9 +7,15 @@ const require = createRequire(import.meta.url);
 const { createLookingFor } = require("../lib/lookingFor.js");
 
 let db;
+let create;
 let respond;
 let notices;
 
+const callCreate = (uid, data, provider = "phone") => create.run({
+  auth: uid ? { uid, token: { firebase: { sign_in_provider: provider } } } : null,
+  data,
+  rawRequest: {},
+});
 const call = (uid, data, provider = "phone") => respond.run({
   auth: uid ? { uid, token: { firebase: { sign_in_provider: provider } } } : null,
   data,
@@ -25,7 +31,10 @@ async function assertCode(promise, code) {
 beforeEach(() => {
   db = createFakeDb();
   notices = [];
-  respond = createLookingFor(db, async (_db, userId, notice) => notices.push({ userId, notice }));
+  const workflow = createLookingFor(db, async (_db, userId, notice) => notices.push({ userId, notice }));
+  create = workflow.createLookingForRequest;
+  respond = workflow.respondToLookingFor;
+  db.seed("users/buyer-1", { fullName: "Buyer One" });
   db.seed("lookingForRequests/request-1", {
     requesterId: "buyer-1",
     requesterName: "Buyer One",
@@ -33,6 +42,38 @@ beforeEach(() => {
     status: "open",
   });
   db.seed("users/seller-1", { fullName: "Seller One" });
+});
+
+test("a signed-in buyer can create a Looking For request using their saved profile name", async () => {
+  const result = await callCreate("buyer-1", {
+    title: "Used laptop",
+    description: "Looking for a working laptop in good condition.",
+    category: "Laptops",
+    location: "Walvis Bay",
+    university: "",
+    maxPrice: 5000,
+  });
+  assert.equal(result.success, true);
+  const saved = db.read(`lookingForRequests/${result.requestId}`);
+  assert.equal(saved.requesterId, "buyer-1");
+  assert.equal(saved.requesterName, "Buyer One");
+  assert.equal(saved.title, "Used laptop");
+  assert.equal(saved.status, "open");
+});
+
+test("anonymous users and contact details cannot create Looking For requests", async () => {
+  await assertCode(callCreate("guest-1", {
+    title: "Laptop", description: "Need a laptop", category: "Laptops", location: "Walvis Bay",
+  }, "anonymous"), "unauthenticated");
+  await assertCode(callCreate("buyer-1", {
+    title: "Laptop", description: "WhatsApp me on 081 234 5678", category: "Laptops", location: "Walvis Bay",
+  }), "failed-precondition");
+  await assertCode(callCreate("buyer-1", {
+    title: "", description: "Need a laptop", category: "Laptops", location: "Walvis Bay",
+  }), "invalid-argument");
+  await assertCode(callCreate("buyer-1", {
+    title: "Laptop", description: "Need a laptop", category: "Laptops", location: "Walvis Bay", maxPrice: -5,
+  }), "invalid-argument");
 });
 
 test("a signed-in seller can respond and the requester is notified", async () => {

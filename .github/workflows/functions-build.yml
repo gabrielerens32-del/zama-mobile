@@ -90,16 +90,8 @@ jobs:
           cache: npm
           cache-dependency-path: functions/package-lock.json
 
-      - name: Install and refresh Functions dependencies
-        run: npm install --no-audit
-        working-directory: functions
-
-      - name: Apply safe Functions dependency fixes
-        run: npm audit fix --omit=dev
-        working-directory: functions
-
-      - name: Audit Functions production dependencies
-        run: npm audit --omit=dev --audit-level=moderate
+      - name: Install Functions dependencies
+        run: npm ci --no-audit
         working-directory: functions
 
       - name: Build Cloud Functions
@@ -108,6 +100,10 @@ jobs:
 
       - name: Test Cloud Functions
         run: npm test
+        working-directory: functions
+
+      - name: Audit Functions production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
         working-directory: functions
 
   test-firestore-rules:

@@ -243,6 +243,12 @@ export default function DashboardScreen() {
       />
 
       <ActionButton
+        title="Looking For"
+        subtitle="Post what you want to find or respond to buyers"
+        onPress={() => router.push("/looking-for" as any)}
+      />
+
+      <ActionButton
         title="Transactions"
         subtitle="Manage offers, payments, escrow, and completion"
         onPress={() => router.push("/transactions")}

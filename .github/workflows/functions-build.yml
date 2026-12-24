@@ -3,6 +3,7 @@ name: Firebase Functions and Firestore Rules Tests
 on:
   push:
     branches:
+      - main
       - security/transaction-server-workflow
       - fix/food-and-cash-hardening
     paths:

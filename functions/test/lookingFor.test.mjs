@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { test, beforeEach } from "node:test";
+import { createRequire } from "node:module";
+import { createFakeDb } from "./fakeDb.mjs";
+
+const require = createRequire(import.meta.url);
+const { createLookingFor } = require("../lib/lookingFor.js");
+
+let db;
+let respond;
+let notices;
+
+const call = (uid, data, provider = "phone") => respond.run({
+  auth: uid ? { uid, token: { firebase: { sign_in_provider: provider } } } : null,
+  data,
+  rawRequest: {},
+});
+async function assertCode(promise, code) {
+  await assert.rejects(promise, (error) => {
+    assert.equal(error.code, code, `expected ${code}, got ${error.code}: ${error.message}`);
+    return true;
+  });
+}
+
+beforeEach(() => {
+  db = createFakeDb();
+  notices = [];
+  respond = createLookingFor(db, async (_db, userId, notice) => notices.push({ userId, notice }));
+  db.seed("lookingForRequests/request-1", {
+    requesterId: "buyer-1",
+    requesterName: "Buyer One",
+    title: "Used laptop",
+    status: "open",
+  });
+  db.seed("users/seller-1", { fullName: "Seller One" });
+});
+
+test("a signed-in seller can respond and the requester is notified", async () => {
+  const result = await call("seller-1", { requestId: "request-1", message: "I have one in good condition." });
+  assert.equal(result.data.success, true);
+  const saved = db.read("lookingForResponses/request-1_seller-1");
+  assert.equal(saved.sellerId, "seller-1");
+  assert.equal(saved.requesterId, "buyer-1");
+  assert.equal(saved.sellerName, "Seller One");
+  assert.equal(saved.message, "I have one in good condition.");
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].userId, "buyer-1");
+  assert.equal(notices[0].notice.type, "looking_for");
+});
+
+test("anonymous users cannot respond", async () => {
+  await assertCode(call("guest-1", { requestId: "request-1", message: "I have one" }, "anonymous"), "unauthenticated");
+});
+
+test("a seller cannot respond to their own request", async () => {
+  await assertCode(call("buyer-1", { requestId: "request-1", message: "I found one" }), "permission-denied");
+  assert.equal(notices.length, 0);
+});
+
+test("closed and missing requests cannot receive responses", async () => {
+  db.seed("lookingForRequests/closed", { requesterId: "buyer-1", title: "Desk", status: "closed" });
+  await assertCode(call("seller-1", { requestId: "closed", message: "I have one" }), "failed-precondition");
+  await assertCode(call("seller-1", { requestId: "missing", message: "I have one" }), "not-found");
+});
+
+test("empty, overlong and contact-detail responses are rejected", async () => {
+  await assertCode(call("seller-1", { requestId: "request-1", message: "  " }), "invalid-argument");
+  await assertCode(call("seller-1", { requestId: "request-1", message: "x".repeat(501) }), "invalid-argument");
+  await assertCode(call("seller-1", { requestId: "request-1", message: "WhatsApp me on 081 234 5678" }), "failed-precondition");
+  assert.equal(notices.length, 0);
+});
+
+test("retries do not create duplicate responses or notifications", async () => {
+  await call("seller-1", { requestId: "request-1", message: "I have one" });
+  const result = await call("seller-1", { requestId: "request-1", message: "I have another" });
+  assert.equal(result.data.alreadyResponded, true);
+  assert.equal(notices.length, 1);
+  assert.equal([...db.entries()].filter(([path]) => path.startsWith("lookingForResponses/")).length, 1);
+});

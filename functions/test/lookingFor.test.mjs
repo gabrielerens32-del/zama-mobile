@@ -37,7 +37,7 @@ beforeEach(() => {
 
 test("a signed-in seller can respond and the requester is notified", async () => {
   const result = await call("seller-1", { requestId: "request-1", message: "I have one in good condition." });
-  assert.equal(result.data.success, true);
+  assert.equal(result.success, true);
   const saved = db.read("lookingForResponses/request-1_seller-1");
   assert.equal(saved.sellerId, "seller-1");
   assert.equal(saved.requesterId, "buyer-1");
@@ -73,7 +73,7 @@ test("empty, overlong and contact-detail responses are rejected", async () => {
 test("retries do not create duplicate responses or notifications", async () => {
   await call("seller-1", { requestId: "request-1", message: "I have one" });
   const result = await call("seller-1", { requestId: "request-1", message: "I have another" });
-  assert.equal(result.data.alreadyResponded, true);
+  assert.equal(result.alreadyResponded, true);
   assert.equal(notices.length, 1);
   assert.equal([...db.entries()].filter(([path]) => path.startsWith("lookingForResponses/")).length, 1);
 });

@@ -226,25 +226,27 @@ test("ratings and comments are validated and the seller cannot review their own 
   assert.equal(food().reviews, 0);
 });
 
-// ---------------- Zama's 5% on food ----------------
+// ---------------- commission-free food orders ----------------
 
 const wallet = () => db.read("sellerWallets/seller-1");
 const deliver = async (id) => {
   for (const s of ["Accepted", "Preparing", "Ready", "Delivered"]) await move("seller-1", id, s);
 };
 
-test("a delivered food order adds Zama's 5% to what the seller owes", async () => {
+test("a delivered food order records sales but charges no commission or debt", async () => {
   const id = await newOrder(2); // 2 x N$45 = N$90
   await deliver(id);
 
-  assert.equal(wallet().debtCents, 450); // 5% of N$90 = N$4.50
+  const order = db.read(`foodOrders/${id}`);
+  assert.equal(wallet().debtCents, 0);
   assert.equal(wallet().totalSalesCents, 9000);
-  assert.equal(db.read(`foodOrders/${id}`).commissionCents, 450);
-  const receivable = db.read(`commissionReceivables/food_${id}`);
-  assert.equal(receivable.commissionCents, 450);
-  assert.equal(receivable.source, "food");
-  assert.equal(receivable.open, true);
-  assert.equal(wallet().balanceCents, 0); // food is paid in cash, so Zama holds nothing
+  assert.equal(order.commissionCents, 0);
+  assert.equal(order.commissionRate, 0);
+  assert.equal(db.read(`commissionReceivables/food_${id}`), undefined);
+  const ledger = [...db.entries()].find(([path]) => path === `walletLedger/foodsale_${id}`)?.[1];
+  assert.equal(ledger.type, "food_sale_no_commission");
+  assert.equal(ledger.commissionCents, 0);
+  assert.equal(wallet().balanceCents, 0); // cash goes directly to the seller
 });
 
 test("nothing is recorded until the order is actually delivered, or if it is cancelled", async () => {
@@ -258,10 +260,12 @@ test("nothing is recorded until the order is actually delivered, or if it is can
   assert.equal(db.read(`commissionReceivables/food_${second}`), undefined);
 });
 
-test("the food commission is 5%, not the 15% charged on other sales", async () => {
+test("food has zero commission even on smaller orders", async () => {
   const id = await newOrder(1);
   await deliver(id);
-  assert.equal(wallet().debtCents, 225); // N$2.25 of N$45
+  assert.equal(wallet().debtCents, 0);
+  assert.equal(db.read(`foodOrders/${id}`).commissionCents, 0);
+  assert.equal(db.read(`commissionReceivables/food_${id}`), undefined);
 });
 
 test("a food order cannot be delivered twice, so its commission cannot be charged twice", async () => {

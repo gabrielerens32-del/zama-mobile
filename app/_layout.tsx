@@ -74,6 +74,8 @@ export default function RootLayout() {
                     <Stack.Screen name="seller-wallet" />
                     <Stack.Screen name="food-chat/[orderId]" />
                     <Stack.Screen name="food-reviews/[id]" />
+                    <Stack.Screen name="my-listings" />
+                    <Stack.Screen name="edit-listing/[id]" />
                     <Stack.Screen name="legal/[doc]" />
                   </Stack>
               </SellerWalletProvider>

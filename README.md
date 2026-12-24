@@ -11,7 +11,7 @@ Zama is a Namibia-wide buy-and-sell marketplace for everyday buyers and sellers.
 - **Transactions:** cash/EFT records, server-controlled escrow state, meetup QR/PIN confirmation and buyer-authorised release.
 - **Seller wallet:** server-maintained ledger, commission receivables, debt offsets and admin-recorded payouts.
 - **Zama Agents:** admin-managed agents, town assignments, inspection reports and the INSPECTED listing badge.
-- **Administration:** EFT review, wallet payouts, agent management and inspection management.
+- **Administration:** operations dashboard, user/listing/report review, EFT review, wallet payouts, agent management and inspection management. User/listing/report screens are currently read-only; moderation actions are not yet exposed in the app.
 
 The app currently supports temporary Firebase guest browsing. Guest sessions can browse public marketplace content; protected writes and transaction actions require a registered account.
 

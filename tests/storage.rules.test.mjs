@@ -41,8 +41,8 @@ test("anonymous guests can read public listing images", async () => {
     firebase: { sign_in_provider: "anonymous" },
   }).storage();
 
-  const bytes = await assertSucceeds(
-    getBytes(ref(guestStorage, "product-images/seller-1/public.png"))
+  const bytes = await getBytes(
+    ref(guestStorage, "product-images/seller-1/public.png")
   );
   assert.equal(bytes.length, imageBytes.length);
 });

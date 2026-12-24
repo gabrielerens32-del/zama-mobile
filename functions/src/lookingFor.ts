@@ -102,8 +102,12 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
       if (lookingFor.status !== "open") throw new HttpsError("failed-precondition", "This request is closed.");
       if (!productSnap.exists) throw new HttpsError("not-found", "The selected listing no longer exists.");
       const product = productSnap.data()!;
+      const productPrice = Number(product.price);
       if (product.sellerId !== sellerId || product.status !== "active" || product.reservedTransactionId) {
         throw new HttpsError("failed-precondition", "Choose an active listing that belongs to your account and is not reserved.");
+      }
+      if (!Number.isFinite(productPrice) || productPrice <= 0) {
+        throw new HttpsError("failed-precondition", "The selected listing has an invalid price and cannot be attached.");
       }
       if (existingResponse.exists) {
         created = false;
@@ -119,7 +123,7 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
         message,
         productId,
         productTitle: String(product.title || "Zama listing").slice(0, 120),
-        productPrice: Number(product.price || 0),
+        productPrice,
         createdAt: Date.now(),
       });
       created = true;

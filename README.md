@@ -6,7 +6,7 @@ Zama is a Namibia-wide buy-and-sell marketplace for everyday buyers and sellers.
 
 - **Marketplace:** browse listings, search, category selection, town/university/price filters, product details, offers and transaction records.
 - **Selling:** publish products with images/video, manage My Listings, edit details, mark items sold and remove listings.
-- **Looking For:** buyers can publish wanted-item requests; sellers can respond through Zama and the requester is notified.
+- **Looking For:** buyers can publish wanted-item requests; sellers respond with a message and an active listing they own, and the requester is notified with a link to view the item.
 - **Food:** food listings, server-controlled orders and stock updates, order chat and reviews.
 - **Transactions:** cash/EFT records, server-controlled escrow state, meetup QR/PIN confirmation and buyer-authorised release.
 - **Seller wallet:** server-maintained ledger, commission receivables, debt offsets and admin-recorded payouts.

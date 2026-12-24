@@ -278,6 +278,7 @@ export default function SellProduct() {
     setCategory("");
     setLocation("");
     setUniversity("");
+    setUniversity("");
     setSizeInput("");
     setColorInput("");
     setSizes([]);

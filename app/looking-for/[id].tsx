@@ -42,10 +42,12 @@ export default function LookingForDetailScreen() {
 
   useEffect(() => {
     let active = true;
+    let stop: (() => void) | undefined;
     if (!id || !user || user.isAnonymous) {
       setLoading(false);
       return;
     }
+
     const load = async () => {
       try {
         const snap = await getDoc(doc(db, "lookingForRequests", String(id)));
@@ -64,8 +66,12 @@ export default function LookingForDetailScreen() {
         const unsubscribe = onSnapshot(responseQuery, (snapshot) => {
           setResponses(snapshot.docs.map((response) => ({ id: response.id, ...(response.data() as Omit<ResponseItem, "id">) })));
         }, () => setResponses([]));
+        if (!active) {
+          unsubscribe();
+          return;
+        }
+        stop = unsubscribe;
         setLoading(false);
-        return unsubscribe;
       } catch (error: any) {
         if (active) {
           Alert.alert("Could not load request", error?.message || "Please try again.");
@@ -73,9 +79,11 @@ export default function LookingForDetailScreen() {
         }
       }
     };
-    let stop: (() => void) | undefined;
-    void load().then((unsubscribe) => { stop = unsubscribe; });
-    return () => { active = false; stop?.(); };
+    void load();
+    return () => {
+      active = false;
+      stop?.();
+    };
   }, [id, user?.uid]);
 
   const send = async () => {

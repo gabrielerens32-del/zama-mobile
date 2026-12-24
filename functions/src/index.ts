@@ -517,7 +517,7 @@ export const deleteAccount = onCall(async (request) => {
 
     // Remove responses to requests owned by this user as well as responses
     // they sent to other users. Preserve completed transaction/order records.
-    const responseRefs = new Map<string, FirebaseFirestore.DocumentReference>();
+    const responseRefs = new Map<string, any>();
     for (const response of [...sentResponsesSnap.docs, ...receivedResponsesSnap.docs]) {
       responseRefs.set(response.ref.path, response.ref);
     }

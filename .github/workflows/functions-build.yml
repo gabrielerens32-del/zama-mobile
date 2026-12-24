@@ -64,6 +64,7 @@ jobs:
           npm ci
           npx expo install --fix
           npm install --package-lock-only --ignore-scripts
+          npm audit fix --omit=dev --package-lock-only
           npm --prefix functions update --package-lock-only --ignore-scripts
           npm --prefix functions audit fix --omit=dev --package-lock-only
       - name: Commit refreshed lockfiles

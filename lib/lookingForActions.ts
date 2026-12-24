@@ -18,10 +18,10 @@ export async function createLookingForRequest(input: CreateLookingForInput): Pro
   await callable(input);
 }
 
-export async function respondToLookingForRequest(requestId: string, message: string): Promise<void> {
+export async function respondToLookingForRequest(requestId: string, message: string, productId: string): Promise<void> {
   const callable = httpsCallable<
-    { requestId: string; message: string },
+    { requestId: string; message: string; productId: string },
     { success: boolean; responseId: string; alreadyResponded: boolean }
   >(functions, "respondToLookingFor");
-  await callable({ requestId, message });
+  await callable({ requestId, message, productId });
 }

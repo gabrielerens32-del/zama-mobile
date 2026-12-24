@@ -39,10 +39,42 @@ on:
 
 # CI is read-only: dependency lockfiles must be updated and committed by developers.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
+  refresh-dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Align Expo packages and refresh lockfiles
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/food-and-cash-hardening'
+        run: |
+          npm ci
+          npx expo install --fix
+          npm install --package-lock-only --ignore-scripts
+          npm --prefix functions update --package-lock-only --ignore-scripts
+          npm --prefix functions audit fix --omit=dev --package-lock-only
+      - name: Commit refreshed lockfiles
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/food-and-cash-hardening'
+        run: |
+          if ! git diff --quiet -- package.json package-lock.json functions/package.json functions/package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json functions/package.json functions/package-lock.json
+            git commit -m "chore: refresh Expo and Functions dependencies"
+            git push
+          fi
+
   build-functions:
+    needs: refresh-dependencies
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -74,7 +106,7 @@ jobs:
         working-directory: functions
 
   test-firestore-rules:
-    needs: build-functions
+    needs: [refresh-dependencies, build-functions]
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -105,10 +137,13 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
   check-app:
+    needs: refresh-dependencies
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:

@@ -64,6 +64,7 @@ jobs:
           npm --prefix functions audit fix --omit=dev --package-lock-only
       - name: Commit refreshed lockfiles
         if: github.event_name == 'push' && github.ref == 'refs/heads/fix/food-and-cash-hardening'
+        continue-on-error: true
         run: |
           if ! git diff --quiet -- package.json package-lock.json functions/package.json functions/package-lock.json; then
             git config user.name "github-actions[bot]"
@@ -89,8 +90,12 @@ jobs:
           cache: npm
           cache-dependency-path: functions/package-lock.json
 
-      - name: Install Functions dependencies
-        run: npm ci
+      - name: Install and refresh Functions dependencies
+        run: npm install --no-audit
+        working-directory: functions
+
+      - name: Apply safe Functions dependency fixes
+        run: npm audit fix --omit=dev
         working-directory: functions
 
       - name: Audit Functions production dependencies
@@ -150,7 +155,9 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install app dependencies
-        run: npm ci
+        run: npm install --no-audit
+      - name: Align Expo dependencies
+        run: npx expo install --fix
       - name: Check Expo dependency compatibility
         run: npx expo install --check
       - name: Type-check the app

@@ -61,6 +61,7 @@ export default function SellProduct() {
 
   const [category, setCategory] = useState("");
   const [location, setLocation] = useState("");
+  const [university, setUniversity] = useState("");
 
   const [sizeInput, setSizeInput] = useState("");
   const [colorInput, setColorInput] = useState("");
@@ -276,6 +277,7 @@ export default function SellProduct() {
     setPrice("");
     setCategory("");
     setLocation("");
+    setUniversity("");
     setSizeInput("");
     setColorInput("");
     setSizes([]);
@@ -331,6 +333,7 @@ export default function SellProduct() {
         price: parsedPrice,
         category,
         location,
+        university: university.trim() || null,
 
         sizes,
         colors,
@@ -477,6 +480,22 @@ export default function SellProduct() {
           ))}
         </Picker>
       </View>
+
+      <Text style={{ fontWeight: "600", marginBottom: 8 }}>University (optional)</Text>
+      <TextInput
+        value={university}
+        onChangeText={setUniversity}
+        placeholder="e.g. UNAM, NUST or IUM"
+        maxLength={100}
+        style={{
+          borderWidth: 1,
+          borderColor: Brand.color.outlineVariant,
+          padding: 12,
+          borderRadius: 10,
+          marginBottom: 22,
+          color: Brand.color.onSurface,
+        }}
+      />
 
       <Text style={{ fontSize: 18, fontWeight: "700", marginBottom: 10 }}>
         Sizes

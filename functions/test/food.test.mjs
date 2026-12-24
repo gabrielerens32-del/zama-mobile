@@ -7,7 +7,6 @@ import { createFakeDb } from "./fakeDb.mjs";
 
 const require = createRequire(import.meta.url);
 const { createFoodWorkflow, parseFoodPrice } = require("../lib/foodWorkflow.js");
-const { createWalletAdmin } = require("../lib/walletAdmin.js");
 
 let db;
 let place;

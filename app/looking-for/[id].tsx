@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { Picker } from "@react-native-picker/picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { collection, doc, getDoc, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { useEffect, useState } from "react";
@@ -26,6 +27,16 @@ type ResponseItem = {
   sellerName: string;
   message: string;
   createdAt?: number;
+  productId: string;
+  productTitle: string;
+  productPrice: number;
+};
+type SellerListing = {
+  id: string;
+  title: string;
+  price: number;
+  status: string;
+  reservedTransactionId?: string | null;
 };
 
 const money = (value: unknown) => `N$ ${Number(value || 0).toFixed(2)}`;
@@ -36,13 +47,15 @@ export default function LookingForDetailScreen() {
   const { user } = useAuth();
   const [item, setItem] = useState<RequestItem | null>(null);
   const [responses, setResponses] = useState<ResponseItem[]>([]);
+  const [sellerListings, setSellerListings] = useState<SellerListing[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState("");
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     let active = true;
-    let stop: (() => void) | undefined;
+    const stops: Array<() => void> = [];
     if (!id || !user || user.isAnonymous) {
       setLoading(false);
       return;
@@ -63,14 +76,25 @@ export default function LookingForDetailScreen() {
         const responseQuery = owner
           ? query(collection(db, "lookingForResponses"), where("requestId", "==", String(id)), where("requesterId", "==", user.uid), orderBy("createdAt", "desc"))
           : query(collection(db, "lookingForResponses"), where("requestId", "==", String(id)), where("sellerId", "==", user.uid), orderBy("createdAt", "desc"));
-        const unsubscribe = onSnapshot(responseQuery, (snapshot) => {
+        const unsubscribeResponses = onSnapshot(responseQuery, (snapshot) => {
           setResponses(snapshot.docs.map((response) => ({ id: response.id, ...(response.data() as Omit<ResponseItem, "id">) })));
         }, () => setResponses([]));
+        stops.push(unsubscribeResponses);
+
+        if (!owner) {
+          const listingsQuery = query(collection(db, "products"), where("sellerId", "==", user.uid), orderBy("createdAt", "desc"));
+          const unsubscribeListings = onSnapshot(listingsQuery, (snapshot) => {
+            setSellerListings(snapshot.docs
+              .map((listing) => ({ id: listing.id, ...(listing.data() as Omit<SellerListing, "id">) }))
+              .filter((listing) => listing.status === "active" && !listing.reservedTransactionId));
+          }, () => setSellerListings([]));
+          stops.push(unsubscribeListings);
+        }
+
         if (!active) {
-          unsubscribe();
+          stops.forEach((stop) => stop());
           return;
         }
-        stop = unsubscribe;
         setLoading(false);
       } catch (error: any) {
         if (active) {
@@ -82,15 +106,15 @@ export default function LookingForDetailScreen() {
     void load();
     return () => {
       active = false;
-      stop?.();
+      stops.forEach((stop) => stop());
     };
   }, [id, user?.uid]);
 
   const send = async () => {
-    if (!id || !message.trim() || sending) return;
+    if (!id || !message.trim() || !selectedProductId || sending) return;
     try {
       setSending(true);
-      await respondToLookingForRequest(String(id), message.trim());
+      await respondToLookingForRequest(String(id), message.trim(), selectedProductId);
       setMessage("");
       Alert.alert("Response sent", "The buyer has been notified. You can only send one response to each request.");
     } catch (error: any) {
@@ -128,9 +152,22 @@ export default function LookingForDetailScreen() {
       {canRespond && (
         <View style={{ marginHorizontal: 16, marginBottom: 12, padding: 14, backgroundColor: Brand.color.surfaceContainerLowest, borderRadius: 16, borderWidth: 1, borderColor: Brand.color.outlineVariant }}>
           <Text style={{ color: Brand.color.onSurface, fontWeight: "800" }}>Respond to this request</Text>
-          <Text style={{ marginTop: 4, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>Keep the conversation on Zama. Phone numbers, email addresses and external contact details are blocked.</Text>
+          <Text style={{ marginTop: 4, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>Attach one of your active listings so the buyer can view the item and continue with a Zama transaction. Contact details are blocked.</Text>
+          {sellerListings.length > 0 ? (
+            <View style={{ marginTop: 10, borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: 12, overflow: "hidden" }}>
+              <Picker selectedValue={selectedProductId} onValueChange={setSelectedProductId}>
+                <Picker.Item label="Choose a listing to attach" value="" />
+                {sellerListings.map((listing) => <Picker.Item key={listing.id} label={`${listing.title} · ${money(listing.price)}`} value={listing.id} />)}
+              </Picker>
+            </View>
+          ) : (
+            <TouchableOpacity onPress={() => router.push("/sell-product")} style={{ marginTop: 10, padding: 12, borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: 12 }}>
+              <Text style={{ color: Brand.color.primary, fontWeight: "800" }}>Create a listing first</Text>
+              <Text style={{ marginTop: 3, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>You need an active listing to respond to this request.</Text>
+            </TouchableOpacity>
+          )}
           <TextInput value={message} onChangeText={setMessage} maxLength={500} multiline placeholder="Describe what you can offer..." style={{ marginTop: 10, minHeight: 80, textAlignVertical: "top", borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: 12, padding: 12, color: Brand.color.onSurface }} />
-          <TouchableOpacity onPress={send} disabled={sending || !message.trim()} style={{ marginTop: 10, backgroundColor: Brand.color.primary, borderRadius: Brand.radius.full, padding: 13, alignItems: "center", opacity: sending || !message.trim() ? 0.6 : 1 }}>
+          <TouchableOpacity onPress={send} disabled={sending || !message.trim() || !selectedProductId} style={{ marginTop: 10, backgroundColor: Brand.color.primary, borderRadius: Brand.radius.full, padding: 13, alignItems: "center", opacity: sending || !message.trim() || !selectedProductId ? 0.6 : 1 }}>
             {sending ? <ActivityIndicator color={Brand.color.onPrimary} /> : <Text style={{ color: Brand.color.onPrimary, fontWeight: "800" }}>Send response</Text>}
           </TouchableOpacity>
         </View>
@@ -149,6 +186,15 @@ export default function LookingForDetailScreen() {
           <View style={{ backgroundColor: Brand.color.surfaceContainerLowest, borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: 14, padding: 14, marginBottom: 10 }}>
             <Text style={{ fontWeight: "800", color: Brand.color.onSurface }}>{owner ? response.sellerName || "Zama seller" : "Your response"}</Text>
             <Text style={{ marginTop: 7, lineHeight: 20, color: Brand.color.onSurfaceVariant }}>{response.message}</Text>
+            <View style={{ marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: Brand.color.surfaceContainer, flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: Brand.color.onSurface, fontWeight: "800" }}>{response.productTitle}</Text>
+                <Text style={{ marginTop: 3, color: Brand.color.primary, fontWeight: "900" }}>{money(response.productPrice)}</Text>
+              </View>
+              <TouchableOpacity onPress={() => router.push(`/product/${response.productId}` as any)} style={{ backgroundColor: Brand.color.primary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 }}>
+                <Text style={{ color: Brand.color.onPrimary, fontWeight: "800", fontSize: 12 }}>View listing</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
       />

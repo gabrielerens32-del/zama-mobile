@@ -1,13 +1,17 @@
 import { useRouter } from "expo-router";
 import { doc, getDoc } from "firebase/firestore";
 import { useEffect, useRef } from "react";
-import { Animated, Image, StyleSheet, Text, View } from "react-native";
+import { Animated, StyleSheet, Text, View } from "react-native";
+import ZamaLogo from "../components/ZamaLogo";
 import { Brand } from "../constants/brand";
 import { useAuth } from "../context/AuthContext";
 import { db } from "../lib/firebase";
 
-// Guest sessions go straight to the marketplace. Registered users keep the
-// existing profile-completion flow.
+// This screen is a branded transition, not a fake timer. It waits for
+// AuthContext to resolve the real Firebase auth state, then:
+//   - no user            -> /auth/login
+//   - user, no profile   -> /auth/register  (phone verified, profile incomplete)
+//   - user, has profile  -> /(tabs)
 export default function Splash() {
   const router = useRouter();
   const { user, loading } = useAuth();
@@ -28,7 +32,13 @@ export default function Splash() {
     const route = async () => {
       hasNavigated.current = true;
 
-      if (!user || user.isAnonymous) {
+      if (!user) {
+        router.replace("/auth/login");
+        return;
+      }
+
+      // Anonymous Firebase sessions browse as guests and do not need profiles.
+      if (user.isAnonymous) {
         router.replace("/(tabs)");
         return;
       }
@@ -37,9 +47,10 @@ export default function Splash() {
         const profileSnap = await getDoc(doc(db, "users", user.uid));
         router.replace(profileSnap.exists() ? "/(tabs)" : "/auth/register");
       } catch {
-        // Keep the marketplace accessible if a profile lookup is temporarily
-        // unavailable (for example, while the device is offline).
-        router.replace("/(tabs)");
+        // If the profile lookup fails (offline, rules, etc.) don't strand
+        // a signed-in user on the splash screen — send them to complete
+        // their profile; that screen re-checks auth.currentUser itself.
+        router.replace("/auth/register");
       }
     };
 
@@ -49,10 +60,7 @@ export default function Splash() {
   return (
     <View style={styles.container}>
       <Animated.View style={{ opacity: fadeAnim, alignItems: "center" }}>
-        <Image
-          source={require("../assets/images/zama-logo.png")}
-          style={styles.logo}
-        />
+        <ZamaLogo width={240} variant="white" style={styles.logo} />
         <Text style={styles.slogan}>Buy. Sell. Discover.</Text>
         <Text style={styles.calm}>Namibia's marketplace for everyone</Text>
       </Animated.View>
@@ -63,26 +71,23 @@ export default function Splash() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Brand.color.background,
+    backgroundColor: Brand.color.primary,
     justifyContent: "center",
     alignItems: "center",
     padding: 30,
   },
   logo: {
-    width: 220,
-    height: 90,
-    resizeMode: "contain",
-    marginBottom: 18,
+    marginBottom: 22,
   },
   slogan: {
     fontSize: 18,
-    color: Brand.color.primary,
+    color: Brand.color.onPrimary,
     fontFamily: Brand.font.familyBold,
     marginBottom: 8,
   },
   calm: {
     fontSize: 14,
-    color: Brand.color.onSurfaceVariant,
+    color: Brand.color.outline,
     fontFamily: Brand.font.family,
     textAlign: "center",
   },

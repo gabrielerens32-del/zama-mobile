@@ -19,9 +19,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import InspectionSection from "../../components/InspectionSection";
+import MarketplaceNotice from "../../components/MarketplaceNotice";
 import { Brand } from "../../constants/brand";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../lib/firebase";
+import { createMarketplaceTransaction as createMarketplaceTransactionCall } from "../../lib/transactionActions";
 
 type Product = {
   id: string;
@@ -37,6 +40,7 @@ type Product = {
   sellerName?: string;
   status?: string;
   isSold?: boolean;
+  inspection?: { status?: string; inspectionId?: string; minorIssues?: number; majorIssues?: number };
 };
 
 const MIN_NEGOTIATION_PERCENT = 0.5;
@@ -114,8 +118,11 @@ export default function ProductDetailsScreen() {
     mode: "buy_now" | "offer";
     amount: number;
   }) => {
-    if (!user) {
-      Alert.alert("Login required", "Please log in first.");
+    if (!user || user.isAnonymous) {
+      Alert.alert("Account required", "Sign in or create an account to buy or make an offer.", [
+        { text: "Not now", style: "cancel" },
+        { text: "Sign in", onPress: () => router.push("/auth/login") },
+      ]);
       return;
     }
 
@@ -134,47 +141,15 @@ export default function ProductDetailsScreen() {
       return;
     }
 
-    const transactionPayload = {
-      productId: product.id,
-      productTitle: product.title,
-      productImage: product.images?.[0] || null,
-
-      buyerId: user.uid,
-      buyerPhone: user.phoneNumber || "",
-
-      sellerId: product.sellerId || "",
-      sellerPhone: product.sellerPhone || "",
-
-      listedPrice: Number(product.price),
-      currentAmount: Number(amount),
-      buyerOfferAmount:
-        mode === "offer" ? Number(amount) : Number(product.price),
-      counterOfferAmount: null,
-      acceptedAmount: mode === "buy_now" ? Number(product.price) : null,
-
+    const created = await createMarketplaceTransactionCall(
+      product.id,
       mode,
-      negotiationRound: mode === "offer" ? 1 : 0,
-      lastActionBy: "buyer",
-
-      status: mode === "offer" ? "awaiting_seller_response" : "awaiting_payment",
-      paymentStatus: "unpaid",
-      escrowStatus: "not_funded",
-      meetupStatus: "not_ready",
-
-      location: product.location || "",
-
-      canCounter: mode === "offer",
-      canBuyerRespondToCounter: false,
-
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-
-    const txRef = await addDoc(collection(db, "transactions"), transactionPayload);
+      Number(amount)
+    );
 
     router.push({
       pathname: "/transaction/[id]",
-      params: { id: txRef.id },
+      params: { id: created.transactionId },
     });
   };
 
@@ -241,8 +216,11 @@ export default function ProductDetailsScreen() {
   };
 
   const openReportModal = () => {
-    if (!user) {
-      Alert.alert("Login required", "Please log in to report a listing.");
+    if (!user || user.isAnonymous) {
+      Alert.alert("Account required", "Sign in or create an account to report a listing.", [
+        { text: "Not now", style: "cancel" },
+        { text: "Sign in", onPress: () => router.push("/auth/login") },
+      ]);
       return;
     }
     setSelectedReason(null);
@@ -366,7 +344,7 @@ export default function ProductDetailsScreen() {
               backgroundColor: Brand.color.surfaceContainerLowest,
               alignItems: "center",
               justifyContent: "center",
-              shadowColor: "#000",
+              shadowColor: Brand.color.onSurface,
               shadowOpacity: 0.1,
               shadowRadius: 6,
             }}
@@ -387,7 +365,7 @@ export default function ProductDetailsScreen() {
                 backgroundColor: Brand.color.surfaceContainerLowest,
                 alignItems: "center",
                 justifyContent: "center",
-                shadowColor: "#000",
+                shadowColor: Brand.color.onSurface,
                 shadowOpacity: 0.1,
                 shadowRadius: 6,
               }}
@@ -458,6 +436,16 @@ export default function ProductDetailsScreen() {
             N$ {Number(product.price).toFixed(2)}
           </Text>
 
+          <InspectionSection
+            productId={product.id}
+            category={product.category}
+            sellerId={product.sellerId}
+            isSold={product.isSold}
+            inspection={product.inspection}
+          />
+
+          <MarketplaceNotice />
+
           <Text
             style={{
               marginTop: 16,
@@ -515,7 +503,7 @@ export default function ProductDetailsScreen() {
                   backgroundColor: Brand.color.surfaceContainerLowest,
                   borderRadius: Brand.radius.xxl,
                   padding: 16,
-                  shadowColor: "#000",
+                  shadowColor: Brand.color.onSurface,
                   shadowOpacity: 0.05,
                   shadowRadius: 8,
                 }}
@@ -576,7 +564,7 @@ export default function ProductDetailsScreen() {
                   backgroundColor: Brand.color.surfaceContainerLowest,
                   borderRadius: Brand.radius.xxl,
                   padding: 16,
-                  shadowColor: "#000",
+                  shadowColor: Brand.color.onSurface,
                   shadowOpacity: 0.05,
                   shadowRadius: 8,
                 }}

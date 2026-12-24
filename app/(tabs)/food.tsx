@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFood } from '../../context/FoodContext';
 
 import { useFavoriteFood } from '../../context/FavoriteFoodContext';
+import { Brand } from "../../constants/brand";
 
 export default function FoodScreen() {
   const { foods } = useFood();
@@ -83,7 +84,7 @@ export default function FoodScreen() {
           <Ionicons
             name="menu"
             size={28}
-            color="#000"
+            color={Brand.color.onSurface}
           />
         </TouchableOpacity>
       </View>
@@ -246,7 +247,7 @@ export default function FoodScreen() {
                 <Ionicons
                   name="star"
                   size={16}
-                  color="#ffaa00"
+                  color={Brand.color.warning}
                 />
 
                 <Text
@@ -254,8 +255,9 @@ export default function FoodScreen() {
                     styles.rating
                   }
                 >
-                  {item.rating} (
-                  {item.reviews})
+                  {item.reviews > 0
+                    ? `${item.rating} (${item.reviews})`
+                    : 'New'}
                 </Text>
               </View>
 
@@ -288,7 +290,7 @@ export default function FoodScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: Brand.color.surfaceContainerLowest,
     padding: 16,
     paddingTop: 50,
   },
@@ -307,7 +309,7 @@ const styles = StyleSheet.create({
   },
 
   menu: {
-    backgroundColor: '#fff',
+    backgroundColor: Brand.color.surfaceContainerLowest,
     borderRadius: 14,
     padding: 10,
     elevation: 5,
@@ -324,7 +326,7 @@ const styles = StyleSheet.create({
   },
 
   searchInput: {
-    backgroundColor: '#f2f2f2',
+    backgroundColor: Brand.color.surfaceContainer,
     borderRadius: 12,
     paddingHorizontal: 15,
     height: 50,
@@ -338,7 +340,7 @@ const styles = StyleSheet.create({
   },
 
   categoryButton: {
-    backgroundColor: '#f2f2f2',
+    backgroundColor: Brand.color.surfaceContainer,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 20,
@@ -347,20 +349,20 @@ const styles = StyleSheet.create({
   },
 
   activeCategory: {
-    backgroundColor: '#ff6600',
+    backgroundColor: Brand.color.primary,
   },
 
   categoryText: {
-    color: '#444',
+    color: Brand.color.onSurfaceVariant,
   },
 
   activeCategoryText: {
-    color: '#fff',
+    color: Brand.color.surfaceContainerLowest,
     fontWeight: 'bold',
   },
 
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: Brand.color.surfaceContainerLowest,
     borderRadius: 18,
     overflow: 'hidden',
     marginBottom: 18,
@@ -377,7 +379,7 @@ const styles = StyleSheet.create({
     top: 12,
     right: 12,
     zIndex: 10,
-    backgroundColor: '#fff',
+    backgroundColor: Brand.color.surfaceContainerLowest,
     borderRadius: 20,
     padding: 6,
   },
@@ -406,22 +408,22 @@ const styles = StyleSheet.create({
 
   rating: {
     marginLeft: 5,
-    color: '#555',
+    color: Brand.color.onSurfaceVariant,
   },
 
   delivery: {
     marginTop: 10,
-    color: '#ff6600',
+    color: Brand.color.primary,
     fontWeight: '600',
   },
 
   availability: {
     marginTop: 8,
-    color: '#4CAF50',
+    color: Brand.color.success,
     fontWeight: 'bold',
   },
 
   soldOut: {
-    color: '#ff3b30',
+    color: Brand.color.error,
   },
 });

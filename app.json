@@ -1,38 +1,64 @@
 {
   "expo": {
-    "name": "zama-mobile",
+    "name": "Zama",
     "slug": "zama-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/zama-app-icon.png",
     "scheme": "zamamobile",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/zama-adaptive-icon.png",
-        "backgroundColor": "#fff8f6"
+        "monochromeImage": "./assets/images/zama-monochrome-icon.png",
+        "backgroundColor": "#0a0a0a"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.shapha.zamamobile"
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/zama-app-icon.png"
+      "favicon": "./assets/images/zama-favicon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/zama-logo.png",
-          "imageWidth": 200,
+          "image": "./assets/images/zama-splash.png",
+          "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#fff8f6",
+          "backgroundColor": "#0a0a0a",
           "dark": {
-            "backgroundColor": "#251913"
+            "image": "./assets/images/zama-splash.png",
+            "backgroundColor": "#0a0a0a"
           }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Zama uses your photos so you can add pictures to listings and your profile.",
+          "cameraPermission": "Zama uses the camera to scan meetup QR codes and, for Zama Agents, to photograph items during an inspection.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/zama-notification-icon.png",
+          "color": "#0a0a0a"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Zama uses the camera to scan meetup QR codes and, for Zama Agents, to photograph items during an inspection.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       "expo-font",
@@ -42,6 +68,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "shapha",
+    "extra": {
+      "eas": {
+        "projectId": "faa4fe1a-b96d-46b6-8a39-8596d37fe02c"
+      }
     }
   }
 }

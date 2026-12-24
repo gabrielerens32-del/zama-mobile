@@ -19,6 +19,7 @@ import { doc, getDoc } from 'firebase/firestore';
 
 import { useFood } from '../../context/FoodContext';
 import { auth, db } from '../../lib/firebase';
+import { Brand } from "../../constants/brand";
 
 export default function FoodReviewsScreen() {
   const { id } = useLocalSearchParams();
@@ -98,7 +99,7 @@ export default function FoodReviewsScreen() {
             <Ionicons
               name={star <= rating ? 'star' : 'star-outline'}
               size={32}
-              color="#ffaa00"
+              color={Brand.color.warning}
             />
           </TouchableOpacity>
         ))}
@@ -118,7 +119,7 @@ export default function FoodReviewsScreen() {
         disabled={submitting}
       >
         {submitting ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color={Brand.color.surfaceContainerLowest} />
         ) : (
           <Text style={styles.buttonText}>Submit Review</Text>
         )}
@@ -139,7 +140,7 @@ export default function FoodReviewsScreen() {
                   key={star}
                   name={star <= item.rating ? 'star' : 'star-outline'}
                   size={16}
-                  color="#ffaa00"
+                  color={Brand.color.warning}
                 />
               ))}
             </View>
@@ -155,7 +156,7 @@ export default function FoodReviewsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: Brand.color.surfaceContainerLowest,
     padding: 20,
     paddingTop: 50,
   },
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
   },
 
   input: {
-    backgroundColor: '#f2f2f2',
+    backgroundColor: Brand.color.surfaceContainer,
     borderRadius: 14,
     padding: 15,
     height: 120,
@@ -186,7 +187,7 @@ const styles = StyleSheet.create({
   },
 
   button: {
-    backgroundColor: '#ff6600',
+    backgroundColor: Brand.color.primary,
     padding: 16,
     borderRadius: 14,
     marginTop: 20,
@@ -194,13 +195,13 @@ const styles = StyleSheet.create({
   },
 
   buttonText: {
-    color: '#fff',
+    color: Brand.color.surfaceContainerLowest,
     fontWeight: 'bold',
     fontSize: 16,
   },
 
   reviewCard: {
-    backgroundColor: '#fff',
+    backgroundColor: Brand.color.surfaceContainerLowest,
     padding: 16,
     borderRadius: 16,
     marginTop: 18,
@@ -219,7 +220,7 @@ const styles = StyleSheet.create({
 
   comment: {
     marginTop: 10,
-    color: '#555',
+    color: Brand.color.onSurfaceVariant,
     lineHeight: 20,
   },
 });

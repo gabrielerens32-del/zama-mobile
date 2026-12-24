@@ -16,13 +16,14 @@ import {
   useLocalSearchParams,
 } from 'expo-router';
 
-import {
-  useFoodChat,
-} from '../../context/FoodChatContext';
+import { auth } from '../../lib/firebase';
+import { sendFoodMessageRequest } from '../../lib/foodActions';
+import { useOrderMessages } from '../../hooks/useOrderMessages';
 
 import {
   useFoodOrders,
 } from '../../context/FoodOrderContext';
+import { Brand } from "../../constants/brand";
 
 export default function FoodChatScreen() {
   const { orderId } =
@@ -31,13 +32,18 @@ export default function FoodChatScreen() {
   const { orders } =
     useFoodOrders();
 
-  const {
-    sendMessage,
-    getOrderMessages,
-  } = useFoodChat();
-
   const [text, setText] =
     useState('');
+
+  const [sending, setSending] =
+    useState(false);
+
+  const messages =
+    useOrderMessages(
+      typeof orderId === 'string'
+        ? orderId
+        : undefined
+    );
 
   const order = orders.find(
     (item) =>
@@ -50,7 +56,7 @@ export default function FoodChatScreen() {
       <View style={styles.loading}>
         <ActivityIndicator
           size="large"
-          color="#ff6600"
+          color={Brand.color.primary}
         />
 
         <Text
@@ -64,16 +70,20 @@ export default function FoodChatScreen() {
     );
   }
 
-  const messages =
-    getOrderMessages(
-      order.id
-    );
+  const uid = auth.currentUser?.uid;
+  const isSeller = !!uid && uid === order.sellerId;
+  const otherPhone = isSeller ? order.buyerPhone : order.sellerPhone;
 
-  const callSeller =
+  const callOther =
     async () => {
+      if (!otherPhone) {
+        Alert.alert('No phone number available');
+        return;
+      }
+
       try {
         await Linking.openURL(
-          `tel:${order.sellerPhone}`
+          `tel:${otherPhone}`
         );
       } catch {
         Alert.alert(
@@ -82,34 +92,27 @@ export default function FoodChatScreen() {
       }
     };
 
-  const handleSend = () => {
-    if (!text.trim()) {
+  // The server decides who is sending from the signed-in user, so this only
+  // passes the order and the text.
+  const handleSend = async () => {
+    const message = text.trim();
+
+    if (!message || sending) {
       return;
     }
 
-    const success =
-      sendMessage({
-        orderId: order.id,
-
-        senderId:
-          order.buyerId,
-
-        senderRole:
-          'buyer',
-
-        text,
-      });
-
-    if (!success) {
+    try {
+      setSending(true);
+      await sendFoodMessageRequest(order.id, message);
+      setText('');
+    } catch (error: any) {
       Alert.alert(
-        'Blocked Message',
-        'Contact details are not allowed.'
+        'Message not sent',
+        error?.message || 'Please try again.'
       );
-
-      return;
+    } finally {
+      setSending(false);
     }
-
-    setText('');
   };
 
   return (
@@ -145,14 +148,14 @@ export default function FoodChatScreen() {
 
       <TouchableOpacity
         style={styles.callButton}
-        onPress={callSeller}
+        onPress={callOther}
       >
         <Text
           style={
             styles.callButtonText
           }
         >
-          Call Seller
+          {isSeller ? 'Call Buyer' : 'Call Seller'}
         </Text>
       </TouchableOpacity>
 
@@ -169,8 +172,7 @@ export default function FoodChatScreen() {
             style={[
               styles.messageBubble,
 
-              item.senderRole ===
-              'buyer'
+              item.senderId === uid
                 ? styles.buyerBubble
                 : styles.sellerBubble,
             ]}
@@ -203,6 +205,7 @@ export default function FoodChatScreen() {
             styles.sendButton
           }
           onPress={handleSend}
+          disabled={sending}
         >
           <Text
             style={
@@ -221,7 +224,7 @@ const styles =
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: '#fff',
+      backgroundColor: Brand.color.surfaceContainerLowest,
     },
 
     loading: {
@@ -242,7 +245,7 @@ const styles =
       paddingTop: 55,
       borderBottomWidth: 1,
       borderBottomColor:
-        '#eee',
+        Brand.color.outlineVariant,
     },
 
     foodName: {
@@ -251,7 +254,7 @@ const styles =
     },
 
     status: {
-      color: '#ff6600',
+      color: Brand.color.primary,
       marginTop: 8,
       fontWeight: 'bold',
       fontSize: 16,
@@ -259,12 +262,12 @@ const styles =
 
     delivery: {
       marginTop: 6,
-      color: '#666',
+      color: Brand.color.onSurfaceVariant,
     },
 
     callButton: {
       backgroundColor:
-        '#4CAF50',
+        Brand.color.success,
       margin: 15,
       padding: 15,
       borderRadius: 12,
@@ -272,7 +275,7 @@ const styles =
     },
 
     callButtonText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
       fontSize: 16,
     },
@@ -286,19 +289,19 @@ const styles =
 
     buyerBubble: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       alignSelf: 'flex-end',
     },
 
     sellerBubble: {
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       alignSelf: 'flex-start',
     },
 
     messageText: {
       fontSize: 16,
-      color: '#000',
+      color: Brand.color.onSurface,
     },
 
     inputContainer: {
@@ -306,13 +309,13 @@ const styles =
       padding: 12,
       borderTopWidth: 1,
       borderTopColor:
-        '#eee',
+        Brand.color.outlineVariant,
     },
 
     input: {
       flex: 1,
       backgroundColor:
-        '#f2f2f2',
+        Brand.color.surfaceContainer,
       borderRadius: 12,
       paddingHorizontal: 15,
       height: 50,
@@ -320,7 +323,7 @@ const styles =
 
     sendButton: {
       backgroundColor:
-        '#ff6600',
+        Brand.color.primary,
       marginLeft: 10,
       borderRadius: 12,
       paddingHorizontal: 20,
@@ -330,7 +333,7 @@ const styles =
     },
 
     sendText: {
-      color: '#fff',
+      color: Brand.color.surfaceContainerLowest,
       fontWeight: 'bold',
     },
   });

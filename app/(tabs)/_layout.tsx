@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 
 import { Ionicons } from '@expo/vector-icons';
+import { Brand } from "../../constants/brand";
 
 
 export default function TabsLayout() {
@@ -10,10 +11,10 @@ export default function TabsLayout() {
         headerShown: false,
 
         tabBarActiveTintColor:
-          '#ff6600',
+          Brand.color.primary,
 
         tabBarInactiveTintColor:
-          '#777',
+          Brand.color.onSurfaceVariant,
 
         tabBarStyle: {
   position: 'absolute',
@@ -32,7 +33,7 @@ export default function TabsLayout() {
 
   paddingTop: 10,
 
-  backgroundColor: '#fff',
+  backgroundColor: Brand.color.surfaceContainerLowest,
 
   borderTopWidth: 0,
 

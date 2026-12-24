@@ -5,7 +5,6 @@ import { httpsCallable } from "firebase/functions";
 import { useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -14,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import ZamaLogo from "../../components/ZamaLogo";
 import { Brand } from "../../constants/brand";
 import { auth, db, functions } from "../../lib/firebase";
 
@@ -85,10 +85,7 @@ export default function Login() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={styles.container}>
-        <Image
-          source={require("../../assets/images/zama-logo.png")}
-          style={styles.logo}
-        />
+        <ZamaLogo width={180} style={styles.logo} />
 
         <Text style={styles.title}>Welcome Back</Text>
         <Text style={styles.subtitle}>
@@ -177,9 +174,6 @@ const styles = StyleSheet.create({
     backgroundColor: Brand.color.background,
   },
   logo: {
-    width: 180,
-    height: 72,
-    resizeMode: "contain",
     marginBottom: 24,
     alignSelf: "center",
   },

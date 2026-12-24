@@ -11,7 +11,7 @@ import { useAuth } from "../context/AuthContext";
 import { createLookingForRequest } from "../lib/lookingForActions";
 import { db } from "../lib/firebase";
 
-const CATEGORIES = ["Electronics", "Books", "Clothing", "Furniture", "Phones", "Laptops", "Accessories", "Other"];
+const CATEGORIES = ["Electronics", "Books", "Clothing", "Furniture", "Phones", "Laptops", "Accessories", "Food", "Other"];
 
 type LookingForRequest = {
   id: string;

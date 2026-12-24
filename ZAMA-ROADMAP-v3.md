@@ -115,3 +115,42 @@ Legend:
 6. Fill every `TODO` value and finish the missing legal documents, then lawyer review
 7. EAS build, App Check, push notifications
 8. Store submission
+
+---
+
+## Launch audit update — 24 December 2026
+
+This section records the current implementation on `fix/food-and-cash-hardening`. "Implemented" means present in the branch; it is not a claim that a production deployment or physical-device test has completed.
+
+### Implemented in the current branch
+
+- ✅ Temporary anonymous browsing with registered-account guards.
+- ✅ Server-side food ordering, stock and total calculations, scoped buyer/seller order listeners, real account phone lookup, and Storage uploads for food photos.
+- ✅ Server-written food chat scoped to the order and participant.
+- ✅ Server-side seller wallet ledger, commission receivables, debt offsets, admin payout recording, and buyer-authorised escrow release.
+- ✅ Cash deals are not represented as Zama-held escrow; cash commission is recorded as a receivable.
+- ✅ Admin entry points for EFT review/refunds, wallet payouts, inspections, and agent management.
+- ✅ Zama Agents: admin-added, ID-verified, town-assigned, suspendable; devices and furniture inspections; N$50 inspection fee; findings-only report; buyer can decline without removing the badge; material listing changes invalidate the inspection.
+- ✅ Account deletion now removes the user's product and food listings and their profile/product/food media. Transaction records are retained for accounting and dispute history; deletion/anonymisation of personal details in retained records still needs a privacy review.
+- ✅ Seller listing management: My Listings, edit, mark sold, view, and delete. Listings reserved by an active transaction cannot be changed.
+- ✅ Looking For: registered buyers can post requests; other registered users can respond once per request; responses are server-written, contact details are blocked, and the requester receives an in-app/push notification.
+- ✅ Marketplace filters for town, optional university, and minimum/maximum price. University is optional and does not restrict marketplace access.
+- ✅ Optional university field on product listings.
+- ✅ Expo owner, Android package and EAS project ID are now declared in `app.json`; Android development/preview/production profiles are in `eas.json`.
+
+### Still required before a public launch
+
+- 👤 Replace every payment/support/legal placeholder with the real Zama business details: bank account, WhatsApp/support number, support/legal email, privacy email, registered business address, effective/updated dates, and public account-deletion URL.
+- 👤 Have a qualified Namibian lawyer review the Terms, Privacy Policy, Seller Declaration, escrow, refunds, commission and inspection wording. `LEGAL_REVIEW_COMPLETED` must remain false until this has genuinely happened.
+- 🔲 Confirm and publish the Refund & Dispute Policy and Community Guidelines referenced by the legal documents.
+- 🔲 Complete privacy handling for retained transaction/order records and reviews when an account is deleted.
+- 🔲 Add Firebase App Check, abuse/rate controls beyond OTP, automated Firestore backups, a staging Firebase project, and crash/error monitoring.
+- 🔲 Payment gateway is not integrated. Current payment handling is manual EFT/cash; do not advertise online card payments or automated split payouts.
+- 🔲 Delivery-provider integration is not live. Keep pickup/manual coordination as the available process until a provider integration or verified manual workflow is agreed.
+- 🔲 Run the EAS preview APK and production Android App Bundle using the existing Expo project, install and test the preview on a physical Android device, and verify push notifications.
+- 🔲 Complete Google Play developer account, store listing, screenshots, data-safety declaration, age rating, privacy URL and account-deletion URL before store submission.
+- 🔲 Run the full CI checks after dependency refresh and fix any failures before merging this branch into `main`.
+
+### Release rule
+
+Do not mark Zama launched merely because the JavaScript bundle or APK builds. Launch requires verified buyer/seller journeys, server-side transaction rules, admin operations, legal/business details, and a tested production build. Do not release escrow automatically on a timer; buyer authorisation remains required.

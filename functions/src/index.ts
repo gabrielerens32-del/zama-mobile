@@ -490,15 +490,26 @@ export const deleteAccount = onCall(async (request) => {
   const uid = request.auth.uid;
 
   try {
-    const productsSnap = await db
-      .collection("products")
-      .where("sellerId", "==", uid)
-      .get();
+    // Remove both marketplace and food listings owned by this account. Keep
+    // completed order/transaction records for accounting and dispute history.
+    const [productsSnap, foodsSnap] = await Promise.all([
+      db.collection("products").where("sellerId", "==", uid).get(),
+      db.collection("foods").where("sellerId", "==", uid).get(),
+    ]);
 
-    const batch = db.batch();
-    productsSnap.docs.forEach((docItem) => batch.delete(docItem.ref));
-    batch.delete(db.collection("users").doc(uid));
-    await batch.commit();
+    // Firestore batches are limited to 500 writes. Use smaller chunks so an
+    // account with many listings can still be deleted safely.
+    const listingRefs = [
+      ...productsSnap.docs.map((item) => item.ref),
+      ...foodsSnap.docs.map((item) => item.ref),
+    ];
+    for (let index = 0; index < listingRefs.length; index += 400) {
+      const batch = db.batch();
+      listingRefs.slice(index, index + 400).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+
+    await db.collection("users").doc(uid).delete();
   } catch (error) {
     console.error("deleteAccount Firestore cleanup error:", error);
     throw new HttpsError("internal", "Could not delete your account data. Please try again.");
@@ -509,6 +520,7 @@ export const deleteAccount = onCall(async (request) => {
     await bucket.deleteFiles({ prefix: `profile-images/${uid}/` });
     await bucket.deleteFiles({ prefix: `product-images/${uid}/` });
     await bucket.deleteFiles({ prefix: `product-videos/${uid}/` });
+    await bucket.deleteFiles({ prefix: `food-images/${uid}/` });
   } catch (error) {
     console.error("deleteAccount storage cleanup error:", error);
     // Non-fatal — proceed with account deletion even if file cleanup fails.

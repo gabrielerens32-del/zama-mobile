@@ -189,8 +189,8 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
       const timestampField = STATUS_TIMESTAMP_FIELD[nextStatus];
       if (timestampField) updates[timestampField] = Date.now();
 
-      // Food is paid in cash to the seller. When it is delivered, Zama's 5%
-      // becomes commission the seller owes, recorded for this one order.
+      // Food is paid in cash to the seller. Completed food orders are commission-free;
+      // only the seller's gross sales total is recorded.
       if (nextStatus === "Delivered") {
         const sellerId = String(order.sellerId);
         const grossCents = toCents(Number(order.totalPrice));

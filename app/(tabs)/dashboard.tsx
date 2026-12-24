@@ -237,6 +237,12 @@ export default function DashboardScreen() {
       />
 
       <ActionButton
+        title="My Listings"
+        subtitle="View, edit, mark sold, or remove your items"
+        onPress={() => router.push("/my-listings" as any)}
+      />
+
+      <ActionButton
         title="Transactions"
         subtitle="Manage offers, payments, escrow, and completion"
         onPress={() => router.push("/transactions")}

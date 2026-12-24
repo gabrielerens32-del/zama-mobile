@@ -91,6 +91,9 @@ test("a signed-in seller can respond and the requester is notified", async () =>
   assert.equal(saved.requesterId, "buyer-1");
   assert.equal(saved.sellerName, "Seller One");
   assert.equal(saved.message, "I have one in good condition.");
+  assert.equal(saved.productId, "laptop-1");
+  assert.equal(saved.productTitle, "Used laptop");
+  assert.equal(saved.productPrice, 4200);
   assert.equal(notices.length, 1);
   assert.equal(notices[0].userId, "buyer-1");
   assert.equal(notices[0].notice.type, "looking_for");

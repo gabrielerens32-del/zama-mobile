@@ -484,7 +484,7 @@ export const onTransactionChange = onDocumentWritten(
  * (financial records, fraud prevention and dispute resolution, matching
  * the retention language in the Privacy Policy).
  */
-export const deleteAccount = onCall(async (request) => {
+export const deleteAccount = onCall({ timeoutSeconds: 120, memory: "512MiB" }, async (request) => {
   if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
     throw new HttpsError(
       "unauthenticated",

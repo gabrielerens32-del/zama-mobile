@@ -498,6 +498,7 @@ export const deleteAccount = onCall(async (request) => {
     const [
       productsSnap,
       foodsSnap,
+      allFoodsSnap,
       requestsSnap,
       sentResponsesSnap,
       receivedResponsesSnap,
@@ -518,6 +519,7 @@ export const deleteAccount = onCall(async (request) => {
     ] = await Promise.all([
       db.collection("products").where("sellerId", "==", uid).get(),
       db.collection("foods").where("sellerId", "==", uid).get(),
+      db.collection("foods").get(),
       db.collection("lookingForRequests").where("requesterId", "==", uid).get(),
       db.collection("lookingForResponses").where("sellerId", "==", uid).get(),
       db.collection("lookingForResponses").where("requesterId", "==", uid).get(),
@@ -650,6 +652,22 @@ export const deleteAccount = onCall(async (request) => {
       }
       if (Object.keys(patch).length) privacyUpdates.push({ ref: item.ref, data: patch });
     }
+
+    // Reviews on other Sellers' food listings are retained only as anonymous
+    // ratings; remove the account reference, display name and free-text comment.
+    const deletedFoodIds = new Set(foodsSnap.docs.map((item) => item.id));
+    for (const item of allFoodsSnap.docs) {
+      if (deletedFoodIds.has(item.id)) continue;
+      const reviewList = Array.isArray(item.data().reviewList) ? item.data().reviewList : [];
+      let changed = false;
+      const anonymisedReviews = reviewList.map((review: any) => {
+        if (review?.userId !== uid) return review;
+        changed = true;
+        return { ...review, userId: "deleted", userName: "Deleted user", comment: "" };
+      });
+      if (changed) privacyUpdates.push({ ref: item.ref, data: { reviewList: anonymisedReviews } });
+    }
+
     for (const item of agentInspectionsSnap.docs) {
       privacyUpdates.push({ ref: item.ref, data: { agentName: "Former agent" } });
     }

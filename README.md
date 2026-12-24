@@ -28,7 +28,7 @@ The app currently supports temporary Firebase guest browsing. Guest sessions can
 
 ## Local development
 
-Use Node.js 22 (22.13 or later) and npm.
+Use Node.js 24.12.0 or later and npm. The app and Cloud Functions are verified against Node 24.
 
 ```bash
 npm ci

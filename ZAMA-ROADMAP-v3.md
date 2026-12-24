@@ -7,6 +7,8 @@ Legend:
 - 🔲 Not started
 - 👤 Only you can do this (outside the code)
 
+> **Status note (24 December 2026):** The original checklist below records the earlier audit. The "Launch audit update" at the bottom is the current status for this branch and takes precedence wherever the two sections differ.
+
 ---
 
 ## 0. Urgent — fix before anything else

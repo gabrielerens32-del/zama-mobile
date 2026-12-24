@@ -42,6 +42,13 @@ beforeEach(() => {
     status: "open",
   });
   db.seed("users/seller-1", { fullName: "Seller One" });
+  db.seed("products/laptop-1", {
+    sellerId: "seller-1",
+    title: "Used laptop",
+    price: 4200,
+    status: "active",
+    reservedTransactionId: null,
+  });
 });
 
 test("a signed-in buyer can create a Looking For request using their saved profile name", async () => {
@@ -77,7 +84,7 @@ test("anonymous users and contact details cannot create Looking For requests", a
 });
 
 test("a signed-in seller can respond and the requester is notified", async () => {
-  const result = await call("seller-1", { requestId: "request-1", message: "I have one in good condition." });
+  const result = await call("seller-1", { requestId: "request-1", message: "I have one in good condition.", productId: "laptop-1" });
   assert.equal(result.success, true);
   const saved = db.read("lookingForResponses/request-1_seller-1");
   assert.equal(saved.sellerId, "seller-1");
@@ -94,26 +101,34 @@ test("anonymous users cannot respond", async () => {
 });
 
 test("a seller cannot respond to their own request", async () => {
-  await assertCode(call("buyer-1", { requestId: "request-1", message: "I found one" }), "permission-denied");
+  await assertCode(call("buyer-1", { requestId: "request-1", message: "I found one", productId: "laptop-1" }), "permission-denied");
   assert.equal(notices.length, 0);
 });
 
 test("closed and missing requests cannot receive responses", async () => {
   db.seed("lookingForRequests/closed", { requesterId: "buyer-1", title: "Desk", status: "closed" });
-  await assertCode(call("seller-1", { requestId: "closed", message: "I have one" }), "failed-precondition");
-  await assertCode(call("seller-1", { requestId: "missing", message: "I have one" }), "not-found");
+  await assertCode(call("seller-1", { requestId: "closed", message: "I have one", productId: "laptop-1" }), "failed-precondition");
+  await assertCode(call("seller-1", { requestId: "missing", message: "I have one", productId: "laptop-1" }), "not-found");
+});
+
+test("a seller must attach an active listing they own", async () => {
+  await assertCode(call("seller-1", { requestId: "request-1", message: "I have one" }), "invalid-argument");
+  db.seed("products/not-mine", { sellerId: "other-seller", title: "Other item", price: 10, status: "active" });
+  await assertCode(call("seller-1", { requestId: "request-1", message: "I have one", productId: "not-mine" }), "failed-precondition");
+  db.seed("products/reserved", { sellerId: "seller-1", title: "Reserved", price: 10, status: "active", reservedTransactionId: "tx-1" });
+  await assertCode(call("seller-1", { requestId: "request-1", message: "I have one", productId: "reserved" }), "failed-precondition");
 });
 
 test("empty, overlong and contact-detail responses are rejected", async () => {
-  await assertCode(call("seller-1", { requestId: "request-1", message: "  " }), "invalid-argument");
-  await assertCode(call("seller-1", { requestId: "request-1", message: "x".repeat(501) }), "invalid-argument");
-  await assertCode(call("seller-1", { requestId: "request-1", message: "WhatsApp me on 081 234 5678" }), "failed-precondition");
+  await assertCode(call("seller-1", { requestId: "request-1", message: "  ", productId: "laptop-1" }), "invalid-argument");
+  await assertCode(call("seller-1", { requestId: "request-1", message: "x".repeat(501), productId: "laptop-1" }), "invalid-argument");
+  await assertCode(call("seller-1", { requestId: "request-1", message: "WhatsApp me on 081 234 5678", productId: "laptop-1" }), "failed-precondition");
   assert.equal(notices.length, 0);
 });
 
 test("retries do not create duplicate responses or notifications", async () => {
-  await call("seller-1", { requestId: "request-1", message: "I have one" });
-  const result = await call("seller-1", { requestId: "request-1", message: "I have another" });
+  await call("seller-1", { requestId: "request-1", message: "I have one", productId: "laptop-1" });
+  const result = await call("seller-1", { requestId: "request-1", message: "I have another", productId: "laptop-1" });
   assert.equal(result.alreadyResponded, true);
   assert.equal(notices.length, 1);
   assert.equal([...db.entries()].filter(([path]) => path.startsWith("lookingForResponses/")).length, 1);

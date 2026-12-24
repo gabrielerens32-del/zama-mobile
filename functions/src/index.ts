@@ -554,29 +554,17 @@ export const deleteAccount = onCall(async (request) => {
       inspectionDocs.set(item.ref.path, item);
     }
 
-    const openTransactionStatuses = new Set([
-      "awaiting_seller_response",
-      "awaiting_buyer_response",
-      "awaiting_payment",
-      "payment_submitted",
-      "paid_secure",
-      "meetup_ready",
-      "refund_pending",
-    ]);
+    const finalTransactionStatuses = new Set(["completed", "rejected", "cancelled", "refunded"]);
     const hasOpenTransaction = [...transactionDocs.values()].some((item) =>
-      openTransactionStatuses.has(String(item.data().status))
+      !finalTransactionStatuses.has(String(item.data().status))
     );
-    const openFoodStatuses = new Set(["Pending", "Accepted", "Preparing", "Ready", "On The Way"]);
+    const finalFoodStatuses = new Set(["Delivered", "Cancelled"]);
     const hasOpenFoodOrder = [...foodOrderDocs.values()].some((item) =>
-      openFoodStatuses.has(String(item.data().status))
+      !finalFoodStatuses.has(String(item.data().status))
     );
-    const openInspectionStatuses = new Set([
-      "INSPECTION_REQUESTED",
-      "AGENT_ASSIGNED",
-      "INSPECTION_IN_PROGRESS",
-    ]);
+    const finalInspectionStatuses = new Set(["INSPECTED", "INSPECTION_CANCELLED"]);
     const hasOpenInspection = [...inspectionDocs.values()].some((item) =>
-      openInspectionStatuses.has(String(item.data().status))
+      !finalInspectionStatuses.has(String(item.data().status))
     );
 
     if (hasOpenTransaction || hasOpenFoodOrder || hasOpenInspection) {

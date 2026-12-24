@@ -329,6 +329,10 @@ export default function ProfileScreen() {
         {[
           { label: "My wallet", route: "/seller-wallet", show: true },
           { label: "Agent dashboard", route: "/agent", show: isAgent },
+          { label: "Admin Dashboard", route: "/admin", show: isAdmin },
+          { label: "Admin: Reports", route: "/admin/reports", show: isAdmin },
+          { label: "Admin: Users", route: "/admin/users", show: isAdmin },
+          { label: "Admin: Listings", route: "/admin/listings", show: isAdmin },
           { label: "Admin: EFT payments & refunds", route: "/admin/eft-review", show: isAdmin },
           { label: "Admin: Wallets & payouts", route: "/admin/wallets", show: isAdmin },
           { label: "Admin: Inspections", route: "/admin/inspections", show: isAdmin },

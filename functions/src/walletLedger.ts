@@ -10,8 +10,8 @@ import { HttpsError } from "firebase-functions/v2/https";
 // Zama's commission on an ordinary marketplace sale.
 export const COMMISSION_RATE = 0.15;
 
-// Zama's commission on a food sale.
-export const FOOD_COMMISSION_RATE = 0.05;
+// Food listings and orders are commission-free.
+export const FOOD_COMMISSION_RATE = 0;
 
 // All money is held as whole cents (integers), so rounding can never drift.
 export type WalletState = {
@@ -145,15 +145,15 @@ export function planSale(
   return withOffset(wallet, [sale], `offset_${p.transactionId}`, p.sellerId, "system", p.transactionId);
 }
 
-// A food order is paid in cash to the seller, so Zama's 5% becomes debt the
-// seller owes, in the same way as a cash marketplace sale.
+// Food is commission-free. We still record completed food sales in the
+// seller's sales total, but never create commission debt.
 export function planFoodSale(
   wallet: WalletState,
   p: { sellerId: string; orderId: string; grossCents: number; commissionCents: number }
 ): LedgerEntry[] {
   const sale = makeEntry({
     id: `foodsale_${p.orderId}`,
-    type: "food_cash_commission",
+    type: "food_sale_no_commission",
     sellerId: p.sellerId,
     debtDeltaCents: p.commissionCents,
     totalSalesDeltaCents: p.grossCents,

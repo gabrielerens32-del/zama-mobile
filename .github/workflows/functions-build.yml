@@ -61,7 +61,7 @@ jobs:
       - name: Align Expo packages and refresh lockfiles
         if: github.event_name == 'push' && github.ref == 'refs/heads/fix/food-and-cash-hardening'
         run: |
-          npm ci
+          npm install --no-audit
           npx expo install --fix
           npm install --package-lock-only --ignore-scripts
           npm audit fix --omit=dev --package-lock-only

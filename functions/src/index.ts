@@ -2,7 +2,7 @@ import cors from "cors";
 import * as crypto from "crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import * as functions from "firebase-functions";
 import { defineSecret } from "firebase-functions/params";
@@ -517,7 +517,7 @@ export const deleteAccount = onCall(async (request) => {
 
     // Remove responses to requests owned by this user as well as responses
     // they sent to other users. Preserve completed transaction/order records.
-    const responseRefs = new Map<string, any>();
+    const responseRefs = new Map<string, DocumentReference>();
     for (const response of [...sentResponsesSnap.docs, ...receivedResponsesSnap.docs]) {
       responseRefs.set(response.ref.path, response.ref);
     }

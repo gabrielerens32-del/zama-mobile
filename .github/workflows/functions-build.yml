@@ -9,6 +9,7 @@ on:
     paths:
       - "functions/**"
       - "firestore.rules"
+      - "firestore.indexes.json"
       - "storage.rules"
       - "firebase.json"
       - "package.json"

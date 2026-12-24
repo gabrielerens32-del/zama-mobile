@@ -48,6 +48,21 @@ test("Zama's role as a marketplace intermediary and the sellers' responsibilitie
   assert.match(terms, /Cash[\s\S]{0,400}must still be recorded in Zama/);
 });
 
+test("all policies referenced by the Terms are available in the app", () => {
+  assert.match(source, /"refund-dispute":\s*\{/);
+  assert.match(source, /"community-guidelines":\s*\{/);
+  assert.match(source, /const REFUND_DISPUTE_POLICY =/);
+  assert.match(source, /const COMMUNITY_GUIDELINES =/);
+  assert.match(source, /No period of time, including any dispute or waiting period/);
+  assert.match(source, /Zama does not receive or hold the cash/);
+  assert.match(source, /fee for an inspection that has been completed is non-refundable/);
+  assert.match(source, /Do not publish personal phone numbers, email addresses/);
+
+  const profile = readFileSync(new URL("../../app/(tabs)/profile.tsx", import.meta.url), "utf8");
+  assert.match(profile, /\/legal\/refund-dispute/);
+  assert.match(profile, /\/legal\/community-guidelines/);
+});
+
 test("the documents never claim legal approval or compliance", () => {
   const claims = [
     /legally (approved|compliant|reviewed|certified)/i,

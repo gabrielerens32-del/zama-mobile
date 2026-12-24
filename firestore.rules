@@ -137,6 +137,7 @@ service cloud.firestore {
         && !('sellerPhone' in request.resource.data);
       allow update: if isOwner(resource.data.sellerId)
         && request.resource.data.sellerId == resource.data.sellerId
+        && !('sellerPhone' in request.resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys()
              .hasAny(['rating', 'reviews', 'reviewList']);
       allow delete: if isOwner(resource.data.sellerId);

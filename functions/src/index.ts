@@ -46,6 +46,7 @@ const foodChat = createFoodChat(db);
 export const sendFoodMessage = foodChat.sendFoodMessage;
 
 const lookingFor = createLookingFor(db);
+export const createLookingForRequest = lookingFor.createLookingForRequest;
 export const respondToLookingFor = lookingFor.respondToLookingFor;
 
 const pushTokens = createPushTokens(db);

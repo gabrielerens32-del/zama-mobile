@@ -1,13 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
 import { useRouter } from "expo-router";
-import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 import { Brand } from "../constants/brand";
 import { LOCATION_OPTIONS } from "../constants/locations";
 import { useAuth } from "../context/AuthContext";
+import { createLookingForRequest } from "../lib/lookingForActions";
 import { db } from "../lib/firebase";
 
 const CATEGORIES = ["Electronics", "Books", "Clothing", "Furniture", "Phones", "Laptops", "Accessories", "Other"];
@@ -85,20 +86,13 @@ export default function LookingForScreen() {
 
     try {
       setSaving(true);
-      const profile = await getDoc(doc(db, "users", user.uid));
-      const requesterName = profile.exists() ? String(profile.data().fullName || "Zama buyer") : "Zama buyer";
-      await addDoc(collection(db, "lookingForRequests"), {
-        requesterId: user.uid,
-        requesterName,
+      await createLookingForRequest({
         title: cleanTitle,
         description: cleanDescription,
         category,
         location,
-        university: university.trim() || null,
+        university: university.trim(),
         maxPrice: budget,
-        status: "open",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
       setTitle("");
       setDescription("");

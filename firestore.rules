@@ -169,21 +169,7 @@ service cloud.firestore {
     // Cloud Function so the requester and seller identity cannot be forged.
     match /lookingForRequests/{requestId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn()
-        && request.resource.data.requesterId == request.auth.uid
-        && request.resource.data.requesterName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('fullName', 'Zama buyer')
-        && request.resource.data.keys().hasOnly(['requesterId', 'requesterName', 'title', 'description', 'category', 'location', 'university', 'maxPrice', 'status', 'createdAt', 'updatedAt'])
-        && request.resource.data.status == 'open'
-        && request.resource.data.title is string
-        && request.resource.data.title.size() > 0
-        && request.resource.data.title.size() <= 100
-        && request.resource.data.description is string
-        && request.resource.data.description.size() > 0
-        && request.resource.data.description.size() <= 1000
-        && request.resource.data.category is string
-        && request.resource.data.location is string
-        && (request.resource.data.university == null || request.resource.data.university is string)
-        && (request.resource.data.maxPrice == null || request.resource.data.maxPrice is number);
+      allow create: if false; // Requests are validated and written by createLookingForRequest.
       allow update: if isOwner(resource.data.requesterId)
         && request.resource.data.requesterId == resource.data.requesterId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])

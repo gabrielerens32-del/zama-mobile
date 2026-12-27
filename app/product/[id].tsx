@@ -39,6 +39,7 @@ type Product = {
   sellerPhone?: string;
   sellerName?: string;
   status?: string;
+  moderationStatus?: string;
   isSold?: boolean;
   inspection?: { status?: string; inspectionId?: string; minorIssues?: number; majorIssues?: number };
 };
@@ -91,6 +92,11 @@ export default function ProductDetailsScreen() {
         }
 
         const data = productSnap.data() as Omit<Product, "id">;
+        if (data.moderationStatus === "hidden") {
+          Alert.alert("Listing unavailable", "This listing is no longer available.");
+          router.back();
+          return;
+        }
 
         setProduct({
           id: productSnap.id,

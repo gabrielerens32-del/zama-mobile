@@ -44,6 +44,33 @@ beforeEach(async () => {
   credentials = await prepare();
 });
 
+test("cash sales complete without generating or entering a QR code or PIN", async () => {
+  db.seed("products/product-1", {
+    sellerId: "seller-1",
+    status: "active",
+    isSold: false,
+    reservedTransactionId: "tx-1",
+  });
+  db.seed("transactions/tx-1", {
+    ...db.read("transactions/tx-1"),
+    status: "paid_secure",
+    paymentMethod: "cash",
+    paymentStatus: "paid",
+    escrowStatus: "not_applicable",
+    meetupStatus: "not_ready",
+  });
+  db.seed("transactionMeetupSecrets/tx-1", undefined);
+
+  await assertCode(prepare(), "failed-precondition");
+  await assertCode(call("seller-1", { action: "completeMeetup", transactionId: "tx-1", pin: "4821" }), "failed-precondition");
+  await call("seller-1", { action: "completeCashSale", transactionId: "tx-1" });
+
+  assert.equal(db.read("transactions/tx-1").status, "completed");
+  assert.equal(db.read("transactions/tx-1").meetupStatus, "done");
+  assert.equal(db.read("products/product-1").isSold, true);
+  assert.equal(db.read("transactionMeetupSecrets/tx-1"), undefined);
+});
+
 test("the buyer generates the code and the seller cannot", async () => {
   assert.match(credentials.qrCodeValue, /^ZAMAQR-tx-1-/);
   assert.match(credentials.meetupPin, /^\d{4}$/);

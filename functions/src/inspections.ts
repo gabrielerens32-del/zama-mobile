@@ -127,7 +127,6 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
     if (!(await isAdminUser(db, uid))) {
       throw new HttpsError("permission-denied", "Only a Zama administrator can manage agents.");
     }
-    await assertActiveUser(db, request.auth!.uid);
     const action = request.data?.action;
 
     const towns = (value: unknown): string[] => {
@@ -226,7 +225,6 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
     if (adminActions.includes(action) && !(await isAdminUser(db, uid))) {
       throw new HttpsError("permission-denied", "Only a Zama administrator can do that.");
     }
-    await assertActiveUser(db, request.auth!.uid);
 
     // ---- buyer: request an inspection ----
     if (action === "requestInspection") {

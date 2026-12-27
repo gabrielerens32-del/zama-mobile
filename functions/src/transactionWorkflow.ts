@@ -303,6 +303,9 @@ export function createTransactionWorkflow(db: Firestore) {
         const data = transactionSnap.data()!;
         // The buyer holds the QR/PIN and gives it to the seller in person.
         requireParticipant(uid, data, "buyer");
+        if (data.paymentMethod === "cash") {
+          throw new HttpsError("failed-precondition", "Cash transactions do not use QR or PIN meetup verification.");
+        }
         if (!paymentIsSecured(data)) {
           throw new HttpsError("failed-precondition", "Payment must be confirmed before preparing the meetup.");
         }
@@ -497,6 +500,9 @@ export function createTransactionWorkflow(db: Firestore) {
           throw new HttpsError("not-found", "Transaction not found.");
         }
         const data = transactionSnap.data()!;
+        if (data.paymentMethod === "cash") {
+          throw new HttpsError("failed-precondition", "Cash transactions are completed without QR or PIN verification.");
+        }
         // The seller completes the deal using the code the buyer gave them.
         requireParticipant(uid, data, "seller");
         if (

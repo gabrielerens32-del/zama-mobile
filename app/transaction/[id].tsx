@@ -808,56 +808,63 @@ export default function TransactionDetailsScreen() {
           Deal Amounts
         </Text>
 
-        <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>
-          Listed Price:{" "}
-          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
-            N$ {Number(transaction.listedPrice).toFixed(2)}
+        {isSeller && (
+          <>
+          <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant }}>
+            Listed Price:{" "}
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
+              N$ {Number(transaction.listedPrice).toFixed(2)}
+            </Text>
           </Text>
-        </Text>
-
-        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
-          Buyer Offer:{" "}
-          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
-            {transaction.buyerOfferAmount !== null
-              ? `N$ ${Number(transaction.buyerOfferAmount).toFixed(2)}`
-              : "-"}
+  
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
+            Buyer Offer:{" "}
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
+              {transaction.buyerOfferAmount !== null
+                ? `N$ ${Number(transaction.buyerOfferAmount).toFixed(2)}`
+                : "-"}
+            </Text>
           </Text>
-        </Text>
-
-        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
-          Counter Offer:{" "}
-          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
-            {transaction.counterOfferAmount !== null
-              ? `N$ ${Number(transaction.counterOfferAmount).toFixed(2)}`
-              : "-"}
+  
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
+            Counter Offer:{" "}
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
+              {transaction.counterOfferAmount !== null
+                ? `N$ ${Number(transaction.counterOfferAmount).toFixed(2)}`
+                : "-"}
+            </Text>
           </Text>
-        </Text>
-
-        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
-          Accepted Amount:{" "}
-          <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
-            {transaction.acceptedAmount !== null
-              ? `N$ ${Number(transaction.acceptedAmount).toFixed(2)}`
-              : "-"}
+  
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
+            Accepted Amount:{" "}
+            <Text style={{ color: Brand.color.onSurface, fontWeight: "700" }}>
+              {transaction.acceptedAmount !== null
+                ? `N$ ${Number(transaction.acceptedAmount).toFixed(2)}`
+                : "-"}
+            </Text>
           </Text>
-        </Text>
-
-        <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
-          Current Amount:{" "}
-          <Text style={{ color: Brand.color.primary, fontWeight: "800" }}>
-            N$ {Number(transaction.currentAmount).toFixed(2)}
+  
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
+            Current Amount:{" "}
+            <Text style={{ color: Brand.color.primary, fontWeight: "800" }}>
+              N$ {Number(transaction.currentAmount).toFixed(2)}
+            </Text>
           </Text>
-        </Text>
-
+  
+  
+          </>
+        )}
         <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           {isSeller ? "You receive" : "Total for buyer"}:{" "}
           <Text style={{ color: Brand.color.success, fontWeight: "800" }}>
             N$ {Number(isSeller ? sellerPrice : amountDue).toFixed(2)}
           </Text>
         </Text>
-        <Text style={{ marginTop: 6, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>
-          Zama marketplace fee (15%): N$ {Number(transaction.commissionAmount ?? (sellerPrice * 0.15)).toFixed(2)}
-        </Text>
+        {isSeller && (
+          <Text style={{ marginTop: 6, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>
+            Zama marketplace fee (15%): N$ {Number(transaction.commissionAmount ?? (sellerPrice * 0.15)).toFixed(2)}
+          </Text>
+        )}
       </View>
 
       <View

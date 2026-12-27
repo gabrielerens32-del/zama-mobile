@@ -142,6 +142,16 @@ test("food: the seller hears about a new order, the buyer about each step", () =
   assert.deepEqual(n.planFoodOrderNotices({ ...order, status: "Accepted" }, { ...order, status: "Accepted" }, "o1"), []);
 });
 
+test("food: payment reported by buyer alerts seller, and seller confirmation alerts buyer", () => {
+  const order = { sellerId: "s", buyerId: "b", foodName: "Vetkoek", status: "Pending", paymentStatus: "awaiting_payment" };
+  const reported = n.planFoodOrderNotices(order, { ...order, paymentStatus: "buyer_marked_paid" }, "o2");
+  assert.deepEqual(reported.map((p) => p.userId), ["s"]);
+  assert.equal(reported[0].notice.route, "/seller-food-orders");
+  const confirmed = n.planFoodOrderNotices({ ...order, paymentStatus: "buyer_marked_paid" }, { ...order, paymentStatus: "paid" }, "o2");
+  assert.deepEqual(confirmed.map((p) => p.userId), ["b"]);
+  assert.equal(confirmed[0].notice.route, "/food-orders");
+});
+
 test("food: a cancelled order is reported to both sides", () => {
   const order = { sellerId: "s", buyerId: "b", foodName: "Kapana" };
   const planned = n.planFoodOrderNotices({ ...order, status: "Pending" }, { ...order, status: "Cancelled" }, "o1");

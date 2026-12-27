@@ -2,7 +2,7 @@ import * as crypto from "crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { isAdminUser } from "./adminAuth";
+import { assertActiveUser, isAdminUser } from "./adminAuth";
 import { LedgerBatch } from "./commissions";
 import { planAgentCredit } from "./walletLedger";
 
@@ -122,10 +122,12 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
 
   const manageAgent = onCall(async (request) => {
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") throw new HttpsError("unauthenticated", "Please sign in to continue.");
+    await assertActiveUser(db, request.auth.uid);
     const uid = request.auth.uid;
     if (!(await isAdminUser(db, uid))) {
       throw new HttpsError("permission-denied", "Only a Zama administrator can manage agents.");
     }
+    await assertActiveUser(db, request.auth!.uid);
     const action = request.data?.action;
 
     const towns = (value: unknown): string[] => {
@@ -210,6 +212,7 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
 
   const manageInspection = onCall(async (request) => {
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") throw new HttpsError("unauthenticated", "Please sign in to continue.");
+    await assertActiveUser(db, request.auth.uid);
     const uid = request.auth.uid;
     const action = request.data?.action;
 
@@ -223,6 +226,7 @@ export function createInspections(db: Firestore, lookupUser: UserLookup = defaul
     if (adminActions.includes(action) && !(await isAdminUser(db, uid))) {
       throw new HttpsError("permission-denied", "Only a Zama administrator can do that.");
     }
+    await assertActiveUser(db, request.auth!.uid);
 
     // ---- buyer: request an inspection ----
     if (action === "requestInspection") {

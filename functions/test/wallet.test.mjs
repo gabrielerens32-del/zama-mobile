@@ -27,12 +27,12 @@ test("toCents avoids floating point drift", () => {
 });
 
 test("settlement uses the stored 15% commission and keeps cents exact", () => {
-  assert.deepEqual(ledger.settlementAmounts({ acceptedAmount: 1000, commissionAmount: 150, buyerTotalAmount: 1150 }), {
+  assert.deepEqual(ledger.settlementAmounts({ acceptedAmount: 1000, commissionAmount: 150, buyerTotalAmount: 1150, commissionModel: "buyer_add_on_v1" }), {
     grossCents: 115000,
     commissionCents: 15000,
     netCents: 100000,
   });
-  assert.deepEqual(ledger.settlementAmounts({ acceptedAmount: 1000, commissionAmount: 150 }), {
+  assert.deepEqual(ledger.settlementAmounts({ acceptedAmount: 1000, commissionAmount: 150, commissionModel: "buyer_add_on_v1" }), {
     grossCents: 115000,
     commissionCents: 15000,
     netCents: 100000,
@@ -136,6 +136,7 @@ function seedDeal(id, { method = "eft", amount = 1000, commission = 150 } = {}) 
     acceptedAmount: amount,
     commissionAmount: commission,
     buyerTotalAmount: amount + commission,
+    commissionModel: "buyer_add_on_v1",
   });
   if (method !== "cash") {
     db.seed(`transactionMeetupSecrets/${id}`, { qrCodeValue: `QR-${id}`, meetupPin: "4821", attempts: 0, used: false, expiresAt: Date.now() + 60000 });

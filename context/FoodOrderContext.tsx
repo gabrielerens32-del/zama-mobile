@@ -15,6 +15,7 @@ import {
 
 import { auth, db } from '../lib/firebase';
 import {
+  FoodPaymentMethod,
   placeFoodOrderRequest,
   updateFoodOrderStatusRequest,
 } from '../lib/foodActions';
@@ -29,7 +30,8 @@ type FoodOrderContextType = {
 
   placeOrder: (
     foodId: string,
-    quantity: number
+    quantity: number,
+    paymentMethod: FoodPaymentMethod
   ) => Promise<string>;
 
   updateOrderStatus: (
@@ -121,8 +123,9 @@ export function FoodOrderProvider({
   // client only says which food and how many.
   const placeOrder = async (
     foodId: string,
-    quantity: number
-  ) => placeFoodOrderRequest(foodId, quantity);
+    quantity: number,
+    paymentMethod: FoodPaymentMethod
+  ) => placeFoodOrderRequest(foodId, quantity, paymentMethod);
 
   const updateOrderStatus = async (
     orderId: string,

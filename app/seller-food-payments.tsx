@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { router } from "expo-router";
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
@@ -81,7 +82,7 @@ export default function SellerFoodPaymentsScreen() {
     </View>
   );
 
-  if (!uid || auth.currentUser?.isAnonymous) return <View style={styles.center}><Text style={styles.title}>Seller account required</Text><Text style={styles.hint}>Sign in to manage your Food payment details.</Text></View>;
+  if (!uid || auth.currentUser?.isAnonymous) return <View style={styles.center}><Text style={styles.title}>Seller account required</Text><Text style={styles.hint}>Sign in to manage your Food payment details.</Text><TouchableOpacity style={styles.save} onPress={() => router.push("/auth/login")}><Text style={styles.saveText}>Sign in</Text></TouchableOpacity></View>;
   return <ScrollView style={styles.container} contentContainerStyle={styles.content}>
     <Text style={styles.title}>Food payment methods</Text>
     <Text style={styles.intro}>Add the numbers or bank details where you want customers to pay you directly. Your details stay private and are shown only to you and the buyer after an order is placed. Food has 0% Zama commission and no escrow.</Text>

@@ -15,10 +15,10 @@ import {
 
 import { auth, db } from '../lib/firebase';
 import {
-  FoodPaymentMethod,
   placeFoodOrderRequest,
   updateFoodOrderStatusRequest,
 } from '../lib/foodActions';
+import type { FoodPaymentMethod } from '../lib/foodActions';
 
 import {
   FoodOrder,

@@ -3,7 +3,6 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  RefreshControl,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -174,7 +173,6 @@ export default function DashboardScreen() {
 
   return (
     <ScrollView
-      refreshControl={<RefreshControl refreshing={false} onRefresh={() => {}} />}
       contentContainerStyle={{
         padding: 16,
         paddingBottom: 40,
@@ -209,7 +207,7 @@ export default function DashboardScreen() {
         <DashCard label="Active Listings" value={String(stats.activeListings)} />
         <DashCard label="Offers" value={String(stats.offers)} />
         <DashCard label="Pending" value={String(stats.pending)} />
-        <DashCard label="In Escrow" value={String(stats.escrow)} />
+        <DashCard label="Non-food online escrow" value={String(stats.escrow)} />
       </View>
 
       <View
@@ -250,7 +248,7 @@ export default function DashboardScreen() {
 
       <ActionButton
         title="Transactions"
-        subtitle="Manage offers, payments, escrow, and completion"
+        subtitle="Manage offers, cash sales, online payments, and non-food escrow"
         onPress={() => router.push("/transactions")}
       />
 

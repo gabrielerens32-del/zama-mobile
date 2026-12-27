@@ -425,7 +425,10 @@ export default function SellProduct() {
         Do not add phone numbers, emails, WhatsApp, or outside contact details.
       </Text>
 
-      <Text style={{ fontWeight: "600", marginBottom: 8 }}>Price (N$)</Text>
+      <Text style={{ fontWeight: "600", marginBottom: 8 }}>Your selling price (N$)</Text>
+      <Text style={{ color: Brand.color.onSurfaceVariant, fontSize: 12, marginBottom: 8 }}>
+        Enter the amount you want to receive. Zama adds 15% for buyers automatically.
+      </Text>
       <TextInput
         value={price}
         onChangeText={setPrice}

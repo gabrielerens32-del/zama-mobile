@@ -278,7 +278,7 @@ export default function MarketplaceScreen() {
               marginTop: 8,
             }}
           >
-            N$ {Number(item.price || 0).toFixed(2)}
+            N$ {(Number(item.price || 0) * 1.15).toFixed(2)}
           </Text>
         </View>
       </TouchableOpacity>

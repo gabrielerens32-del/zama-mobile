@@ -133,7 +133,8 @@ export default function LookingForDetailScreen() {
 
   const owner = item.requesterId === user.uid;
   const alreadyResponded = responses.some((response) => response.sellerId === user.uid);
-  const canRespond = !owner && item.status === "open" && !alreadyResponded;
+  const isFoodRequest = item.category.trim().toLowerCase() === "food";
+  const canRespond = !owner && item.status === "open" && !alreadyResponded && !isFoodRequest;
 
   return (
     <View style={{ flex: 1, backgroundColor: Brand.color.background }}>
@@ -149,6 +150,10 @@ export default function LookingForDetailScreen() {
         {item.maxPrice ? <Text style={{ marginTop: 6, color: Brand.color.primary, fontWeight: "900" }}>Budget up to {money(item.maxPrice)}</Text> : null}
         <Text style={{ marginTop: 8, color: Brand.color.outline, fontSize: 12 }}>{owner ? "Your request" : `Posted by ${item.requesterName || "Zama buyer"}`} · {item.status === "open" ? "Open" : "Closed"}</Text>
       </View>
+
+      {!owner && item.status === "open" && isFoodRequest && (
+        <Text style={{ marginHorizontal: 18, marginBottom: 12, color: Brand.color.onSurfaceVariant, lineHeight: 19 }}>Food orders are handled in the Food area. This request was created with the old Food category, which cannot yet attach a food listing as a response.</Text>
+      )}
 
       {canRespond && (
         <View style={{ marginHorizontal: 16, marginBottom: 12, padding: 14, backgroundColor: Brand.color.surfaceContainerLowest, borderRadius: 16, borderWidth: 1, borderColor: Brand.color.outlineVariant }}>

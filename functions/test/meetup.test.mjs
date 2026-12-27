@@ -59,7 +59,7 @@ test("cash sales complete without generating or entering a QR code or PIN", asyn
     escrowStatus: "not_applicable",
     meetupStatus: "not_ready",
   });
-  db.seed("transactionMeetupSecrets/tx-1", undefined);
+  db.remove("transactionMeetupSecrets/tx-1");
 
   await assertCode(prepare(), "failed-precondition");
   await assertCode(call("seller-1", { action: "completeMeetup", transactionId: "tx-1", pin: "4821" }), "failed-precondition");

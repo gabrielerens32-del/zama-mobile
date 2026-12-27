@@ -28,6 +28,7 @@ import { createLookingFor } from "./lookingFor";
 import { cancelOpenInspectionsForProduct, createInspections, inspectionStillValid } from "./inspections";
 import { createTransactionWorkflow } from "./transactionWorkflow";
 import { createWalletAdmin } from "./walletAdmin";
+import { createAdminModeration } from "./adminModeration";
 
 initializeApp();
 const db = getFirestore();
@@ -103,6 +104,11 @@ export const onWalletEntryCreated = onDocumentCreated("walletLedger/{entryId}", 
 
 const walletAdmin = createWalletAdmin(db);
 export const manageWallet = walletAdmin.manageWallet;
+
+const adminModeration = createAdminModeration(db);
+export const moderateUser = adminModeration.moderateUser;
+export const moderateListing = adminModeration.moderateListing;
+export const moderateReport = adminModeration.moderateReport;
 
 const inspections = createInspections(db);
 export const manageAgent = inspections.manageAgent;

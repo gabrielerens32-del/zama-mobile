@@ -50,14 +50,39 @@ export default function LookingForScreen() {
       return;
     }
     setLoading(true);
-    return onSnapshot(
+    let openRequests: LookingForRequest[] = [];
+    let ownRequests: LookingForRequest[] = [];
+    const publish = () => {
+      const merged = new Map<string, LookingForRequest>();
+      [...openRequests, ...ownRequests].forEach((item) => merged.set(item.id, item));
+      const timestamp = (value: any) =>
+        typeof value?.toMillis === "function" ? value.toMillis() :
+        typeof value === "number" ? value : 0;
+      setRequests(Array.from(merged.values()).sort(
+        (a, b) => timestamp(b.createdAt) - timestamp(a.createdAt)
+      ));
+      setLoading(false);
+    };
+    const stopOpen = onSnapshot(
       query(collection(db, "lookingForRequests"), where("status", "==", "open"), orderBy("createdAt", "desc")),
       (snapshot) => {
-        setRequests(snapshot.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<LookingForRequest, "id">) })));
-        setLoading(false);
+        openRequests = snapshot.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<LookingForRequest, "id">) }));
+        publish();
       },
       () => setLoading(false)
     );
+    const stopOwn = onSnapshot(
+      query(collection(db, "lookingForRequests"), where("requesterId", "==", user.uid), orderBy("createdAt", "desc")),
+      (snapshot) => {
+        ownRequests = snapshot.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<LookingForRequest, "id">) }));
+        publish();
+      },
+      () => setLoading(false)
+    );
+    return () => {
+      stopOpen();
+      stopOwn();
+    };
   }, [user?.uid]);
 
   const submitRequest = async () => {
@@ -210,9 +235,11 @@ export default function LookingForScreen() {
                   </TouchableOpacity>
                   {own && (
                     <>
-                      <TouchableOpacity onPress={() => closeRequest(item)} style={{ borderWidth: 1, borderColor: Brand.color.outline, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 9 }}>
-                        <Text style={{ color: Brand.color.onSurfaceVariant, fontWeight: "700", fontSize: 12 }}>Close</Text>
-                      </TouchableOpacity>
+                      {item.status === "open" && (
+                        <TouchableOpacity onPress={() => closeRequest(item)} style={{ borderWidth: 1, borderColor: Brand.color.outline, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 9 }}>
+                          <Text style={{ color: Brand.color.onSurfaceVariant, fontWeight: "700", fontSize: 12 }}>Close</Text>
+                        </TouchableOpacity>
+                      )}
                       <TouchableOpacity onPress={() => removeRequest(item)} style={{ borderWidth: 1, borderColor: Brand.color.error, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 9 }}>
                         <Text style={{ color: Brand.color.error, fontWeight: "700", fontSize: 12 }}>Delete</Text>
                       </TouchableOpacity>

@@ -159,7 +159,7 @@ export function planFoodSale(
     type: "food_sale_no_commission",
     sellerId: p.sellerId,
     debtDeltaCents: 0,
-    totalSalesDeltaCents: p.salesCents ?? net,
+    totalSalesDeltaCents: p.grossCents,
     grossCents: p.grossCents,
     commissionCents: 0,
     createdBy: "system",

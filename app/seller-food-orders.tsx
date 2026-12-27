@@ -60,6 +60,9 @@ export default function SellerFoodOrdersScreen() {
         return 'Preparing';
 
       case 'Preparing':
+        return 'Ready';
+
+      case 'Ready':
         return 'On The Way';
 
       case 'On The Way':
@@ -81,6 +84,9 @@ export default function SellerFoodOrdersScreen() {
         return 'Start Preparing';
 
       case 'Preparing':
+        return 'Mark Ready';
+
+      case 'Ready':
         return 'Mark On The Way';
 
       case 'On The Way':
@@ -175,10 +181,7 @@ export default function SellerFoodOrdersScreen() {
                     styles.price
                   }
                 >
-                  N$
-                  {
-                    item.totalPrice
-                  }
+                  N${Number(item.totalPrice).toFixed(2)} · Qty {item.quantity}
                 </Text>
 
                 <Text

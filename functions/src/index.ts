@@ -155,6 +155,12 @@ function hashCode(code: string, phoneNumber: string): string {
   return crypto.createHash("sha256").update(`${phoneNumber}:${code}`).digest("hex");
 }
 
+function safeHashEqual(leftHex: string, rightHex: string): boolean {
+  const left = Buffer.from(leftHex, "hex");
+  const right = Buffer.from(rightHex, "hex");
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
 /**
  * Generates a 6-digit code, stores its hash (with expiry + attempt count)
  * in Firestore, and texts it via plain Twilio SMS. Client calls this when
@@ -172,56 +178,52 @@ export const sendOtp = onCall(
     const otpRef = db.collection("otps").doc(phoneNumber);
     const rateLimitRef = db.collection("otpRateLimits").doc(phoneNumber);
 
-    const [existingOtp, rateLimitSnap] = await Promise.all([
-      otpRef.get(),
-      rateLimitRef.get(),
-    ]);
-
-    if (existingOtp.exists) {
-      const data = existingOtp.data()!;
-      const age = Date.now() - data.createdAt;
-      if (age < OTP_RESEND_COOLDOWN_MS) {
-        throw new HttpsError(
-          "resource-exhausted",
-          "Please wait a moment before requesting another code."
-        );
-      }
-    }
-
     const now = Date.now();
-    let sendCount = 1;
-    let windowStart = now;
+    const code = crypto.randomInt(100000, 1000000).toString();
 
-    if (rateLimitSnap.exists) {
-      const rateLimitData = rateLimitSnap.data()!;
-      const windowAge = now - rateLimitData.windowStart;
+    // Serialize cooldown and daily-limit checks so simultaneous requests
+    // cannot bypass the per-number limits or overwrite each other's OTP.
+    await db.runTransaction(async (tx) => {
+      const [existingOtp, rateLimitSnap] = await Promise.all([
+        tx.get(otpRef),
+        tx.get(rateLimitRef),
+      ]);
 
-      if (windowAge < DAY_MS) {
-        if (rateLimitData.count >= MAX_SENDS_PER_DAY) {
+      if (existingOtp.exists) {
+        const age = now - Number(existingOtp.data()!.createdAt || 0);
+        if (age < OTP_RESEND_COOLDOWN_MS) {
           throw new HttpsError(
             "resource-exhausted",
-            "Too many verification codes requested for this number today. Please try again tomorrow."
+            "Please wait a moment before requesting another code."
           );
         }
-        sendCount = rateLimitData.count + 1;
-        windowStart = rateLimitData.windowStart;
       }
-    }
 
-    const code = crypto.randomInt(100000, 999999).toString();
+      let sendCount = 1;
+      let windowStart = now;
+      if (rateLimitSnap.exists) {
+        const rateLimitData = rateLimitSnap.data()!;
+        const windowAge = now - Number(rateLimitData.windowStart || 0);
+        if (windowAge >= 0 && windowAge < DAY_MS) {
+          if (Number(rateLimitData.count || 0) >= MAX_SENDS_PER_DAY) {
+            throw new HttpsError(
+              "resource-exhausted",
+              "Too many verification codes requested for this number today. Please try again tomorrow."
+            );
+          }
+          sendCount = Number(rateLimitData.count || 0) + 1;
+          windowStart = Number(rateLimitData.windowStart);
+        }
+      }
 
-    await Promise.all([
-      otpRef.set({
+      tx.set(otpRef, {
         hash: hashCode(code, phoneNumber),
         createdAt: now,
         expiresAt: now + OTP_TTL_MS,
         attempts: 0,
-      }),
-      rateLimitRef.set({
-        count: sendCount,
-        windowStart,
-      }),
-    ]);
+      });
+      tx.set(rateLimitRef, { count: sendCount, windowStart });
+    });
 
     const client = require("twilio")(twilioAccountSid.value(), twilioAuthToken.value());
 
@@ -235,7 +237,14 @@ export const sendOtp = onCall(
       return { success: true };
     } catch (error) {
       console.error("sendOtp error:", error);
-      await otpRef.delete().catch(() => {});
+      // Delete only the code created by this request. A slow SMS failure
+      // must never remove a newer code requested after the cooldown.
+      await db.runTransaction(async (tx) => {
+        const latest = await tx.get(otpRef);
+        if (latest.exists && Number(latest.data()!.createdAt) === now) {
+          tx.delete(otpRef);
+        }
+      }).catch(() => {});
       throw new HttpsError(
         "internal",
         "Could not send the verification code. Please try again."
@@ -252,35 +261,54 @@ export const sendOtp = onCall(
 export const verifyOtp = onCall(async (request) => {
   const { phoneNumber, code } = request.data ?? {};
 
-  if (!phoneNumber || !code) {
-    throw new HttpsError("invalid-argument", "phoneNumber and code are required.");
+  if (
+    typeof phoneNumber !== "string" ||
+    !/^\\+[1-9]\\d{6,14}$/.test(phoneNumber) ||
+    typeof code !== "string" ||
+    !/^\\d{6}$/.test(code.trim())
+  ) {
+    throw new HttpsError("invalid-argument", "A valid phone number and 6-digit code are required.");
   }
 
   const otpRef = db.collection("otps").doc(phoneNumber);
-  const snap = await otpRef.get();
+  const verification = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(otpRef);
+    if (!snap.exists) return "missing" as const;
 
-  if (!snap.exists) {
+    const data = snap.data()!;
+    const now = Date.now();
+    if (now > Number(data.expiresAt || 0)) {
+      tx.delete(otpRef);
+      return "expired" as const;
+    }
+    if (Number(data.attempts || 0) >= MAX_VERIFY_ATTEMPTS) {
+      tx.delete(otpRef);
+      return "locked" as const;
+    }
+
+    const submittedHash = hashCode(code.trim(), phoneNumber);
+    if (!safeHashEqual(submittedHash, String(data.hash || ""))) {
+      tx.update(otpRef, { attempts: Number(data.attempts || 0) + 1 });
+      return "incorrect" as const;
+    }
+
+    // Consume the code atomically so concurrent requests cannot reuse it.
+    tx.delete(otpRef);
+    return "valid" as const;
+  });
+
+  if (verification === "missing") {
     throw new HttpsError("invalid-argument", "Request a new code and try again.");
   }
-
-  const data = snap.data()!;
-
-  if (Date.now() > data.expiresAt) {
-    await otpRef.delete();
+  if (verification === "expired") {
     throw new HttpsError("invalid-argument", "That code has expired. Request a new one.");
   }
-
-  if (data.attempts >= MAX_VERIFY_ATTEMPTS) {
-    await otpRef.delete();
+  if (verification === "locked") {
     throw new HttpsError("invalid-argument", "Too many attempts. Request a new code.");
   }
-
-  if (hashCode(String(code).trim(), phoneNumber) !== data.hash) {
-    await otpRef.update({ attempts: FieldValue.increment(1) });
+  if (verification === "incorrect") {
     throw new HttpsError("invalid-argument", "Incorrect code.");
   }
-
-  await otpRef.delete();
 
   let userRecord;
 

@@ -42,7 +42,7 @@ export default function SellerFoodPaymentsScreen() {
     }
     void load();
     return () => { active = false; };
-  }, [uid]);
+  }, [uid, user?.isAnonymous]);
 
   const change = (method: Method, field: string, value: string | boolean) =>
     setMethods(current => ({ ...current, [method]: { ...current[method], [field]: value } }));

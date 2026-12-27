@@ -140,6 +140,7 @@ export default function AdminDashboardScreen() {
         <Text style={{ marginTop: 24, marginBottom: 10, fontSize: 16, fontWeight: "900", color: Brand.color.onSurface }}>Marketplace management</Text>
         <View style={{ borderWidth: 1, borderColor: Brand.color.outlineVariant, borderRadius: 16, backgroundColor: Brand.color.surfaceContainerLowest, overflow: "hidden" }}>
           <AdminLink title="Reports" subtitle="Review reports submitted by marketplace users" route="/admin/reports" icon="flag-outline" />
+          <AdminLink title="Moderation history" subtitle="Review the latest 100 recorded admin actions" route="/admin/moderation-history" icon="time-outline" />
           <AdminLink title="Users" subtitle="View registered marketplace accounts" route="/admin/users" icon="people-outline" />
           <AdminLink title="Listings" subtitle="Review active and inactive product listings" route="/admin/listings" icon="pricetags-outline" />
           <AdminLink title="EFT payments & refunds" subtitle="Review proof of payment and refund requests" route="/admin/eft-review" icon="card-outline" />

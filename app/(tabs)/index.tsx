@@ -170,7 +170,7 @@ export default function MarketplaceScreen() {
       const matchesLocation = selectedLocation === "All" || item.location === selectedLocation;
       const universityQuery = universityFilter.trim().toLowerCase();
       const matchesUniversity = !universityQuery || (item.university || "").toLowerCase().includes(universityQuery);
-      const price = Number(item.price || 0);
+      const price = Number(item.price || 0) * 1.15;
       const min = minimumPrice.trim() ? Number(minimumPrice) : null;
       const max = maximumPrice.trim() ? Number(maximumPrice) : null;
       const matchesMinimum = min === null || !Number.isFinite(min) || price >= min;

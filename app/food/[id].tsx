@@ -21,7 +21,8 @@ import {
   useFoodOrders,
 } from '../../context/FoodOrderContext';
 import { Brand } from "../../constants/brand";
-import { getFoodPaymentOptionsRequest, FoodPaymentMethod } from "../../lib/foodActions";
+import { getFoodPaymentOptionsRequest } from "../../lib/foodActions";
+import type { FoodPaymentMethod } from "../../lib/foodActions";
 import { useAuth } from "../../context/AuthContext";
 
 export default function FoodDetailsScreen() {

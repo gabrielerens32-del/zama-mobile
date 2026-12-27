@@ -23,7 +23,7 @@ The app currently supports temporary Firebase guest browsing. Guest sessions can
 - Firebase Authentication
 - Cloud Firestore and Firestore Security Rules
 - Firebase Storage and Storage Rules
-- Firebase Cloud Functions (Node.js 22)
+- Firebase Cloud Functions (Node.js 24)
 - EAS Build
 
 ## Local development
@@ -83,7 +83,7 @@ Do not deploy Functions or rules to the live project until the release candidate
 
 ## Payment and delivery status
 
-Current payment handling is based on the manual EFT/cash flows shown in the app. A payment gateway, automated split payouts and a live courier-provider integration are not included in this release candidate. Do not advertise card payments or automated delivery until those integrations are completed and verified.
+Current payment handling is manual cash, with manual EFT intended but temporarily disabled until verified Zama bank details and a payment-proof WhatsApp number are configured. A payment gateway, automated split payouts and a live courier-provider integration are not included in this release candidate. Do not advertise card payments or automated delivery until those integrations are completed and verified.
 
 For cash deals, Zama does not hold the cash paid directly to a Seller. The relevant commission is recorded in the seller ledger as a receivable. For held EFT transactions, release requires the Buyer's explicit authorisation; funds must not be released merely because time has passed.
 

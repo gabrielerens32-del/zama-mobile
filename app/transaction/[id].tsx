@@ -123,7 +123,7 @@ export default function TransactionDetailsScreen() {
     useState<"pickup" | "delivery" | null>(null);
   const [whatsappOpened, setWhatsappOpened] = useState(false);
   const eftAvailable =
-    ZAMA_BANK_ACCOUNTS.length > 0 && /^\\d{8,15}$/.test(ZAMA_PAYMENTS_WHATSAPP_NUMBER);
+    ZAMA_BANK_ACCOUNTS.length > 0 && /^\d{8,15}$/.test(ZAMA_PAYMENTS_WHATSAPP_NUMBER);
 
   useEffect(() => {
     if (!id) return;

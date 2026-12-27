@@ -314,6 +314,7 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
       if (!snap.exists) throw new HttpsError("not-found", "Food order not found.");
       const order = snap.data()!;
       if (order.buyerId !== uid) throw new HttpsError("permission-denied", "Only the buyer can report payment.");
+      if (["Cancelled", "Delivered"].includes(String(order.status))) throw new HttpsError("failed-precondition", "This order is no longer active.");
       if (order.paymentMethod === "Cash") throw new HttpsError("failed-precondition", "Cash is confirmed by the seller when received.");
       if (order.paymentStatus !== "awaiting_payment") throw new HttpsError("failed-precondition", "Payment has already been submitted or confirmed.");
       tx.update(orderRef, { paymentStatus: "buyer_marked_paid", paymentReference: reference || null, paymentSubmittedAt: Date.now(), updatedAt: FieldValue.serverTimestamp() });
@@ -334,6 +335,7 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
       if (!snap.exists) throw new HttpsError("not-found", "Food order not found.");
       const order = snap.data()!;
       if (order.sellerId !== uid) throw new HttpsError("permission-denied", "Only the seller can confirm receipt.");
+      if (["Cancelled", "Delivered"].includes(String(order.status))) throw new HttpsError("failed-precondition", "This order is no longer active.");
       if (!["cash_due", "buyer_marked_paid"].includes(String(order.paymentStatus))) {
         throw new HttpsError("failed-precondition", "This payment is already confirmed or cannot be confirmed.");
       }

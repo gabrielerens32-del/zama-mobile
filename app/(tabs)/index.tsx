@@ -170,7 +170,10 @@ export default function MarketplaceScreen() {
       const matchesLocation = selectedLocation === "All" || item.location === selectedLocation;
       const universityQuery = universityFilter.trim().toLowerCase();
       const matchesUniversity = !universityQuery || (item.university || "").toLowerCase().includes(universityQuery);
-      const price = Number(item.price || 0) * (item.sellerId === user?.uid ? 1 : 1.15);
+      const sellerPrice = Number(item.price || 0);
+      const price = item.sellerId === user?.uid
+        ? sellerPrice
+        : sellerPrice + Math.round(sellerPrice * 0.15 * 100) / 100;
       const min = minimumPrice.trim() ? Number(minimumPrice) : null;
       const max = maximumPrice.trim() ? Number(maximumPrice) : null;
       const matchesMinimum = min === null || !Number.isFinite(min) || price >= min;
@@ -278,7 +281,10 @@ export default function MarketplaceScreen() {
               marginTop: 8,
             }}
           >
-            N$ {(Number(item.price || 0) * (item.sellerId === user?.uid ? 1 : 1.15)).toFixed(2)}
+            N$ {(item.sellerId === user?.uid
+              ? Number(item.price || 0)
+              : Number(item.price || 0) + Math.round(Number(item.price || 0) * 0.15 * 100) / 100
+            ).toFixed(2)}
           </Text>
         </View>
       </TouchableOpacity>

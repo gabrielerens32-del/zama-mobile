@@ -1,7 +1,7 @@
 import * as crypto from "crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, type DocumentData, type Firestore, type Transaction } from "firebase-admin/firestore";
-import { isAdminUser } from "./adminAuth";
+import { assertActiveUser, isAdminUser } from "./adminAuth";
 import { providerFor } from "./payments";
 import { LedgerBatch, addSellerEntries, planAgentSharePending, type Receivable } from "./commissions";
 import { AGENT_COMMISSION_SHARE } from "./inspections";
@@ -142,6 +142,7 @@ export function createTransactionWorkflow(db: Firestore) {
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to start a transaction.");
     }
+    await assertActiveUser(db, request.auth!.uid);
 
     const buyerId = request.auth.uid;
     const productId = requireText(request.data?.productId, "Product ID");
@@ -253,6 +254,7 @@ export function createTransactionWorkflow(db: Firestore) {
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to continue.");
     }
+    await assertActiveUser(db, request.auth!.uid);
 
     const uid = request.auth.uid;
     const action = request.data?.action as TransactionAction;
@@ -1019,6 +1021,7 @@ export function createTransactionWorkflow(db: Firestore) {
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to view meetup credentials.");
     }
+    await assertActiveUser(db, request.auth!.uid);
     const transactionId = requireText(request.data?.transactionId, "Transaction ID");
     const transactionSnap = await db.collection("transactions").doc(transactionId).get();
     if (!transactionSnap.exists) {

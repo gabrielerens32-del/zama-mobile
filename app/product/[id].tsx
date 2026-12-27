@@ -433,7 +433,7 @@ export default function ProductDetailsScreen() {
               color: Brand.color.primary,
             }}
           >
-            N$ {Number(product.price).toFixed(2)}
+            N$ {(Number(product.price) * (isOwnProduct ? 1 : 1.15)).toFixed(2)}
           </Text>
 
           <InspectionSection
@@ -525,8 +525,7 @@ export default function ProductDetailsScreen() {
                     lineHeight: 20,
                   }}
                 >
-                  Start a secure in-app purchase for this product. Payment and meetup
-                  confirmation will stay inside Zama.
+                  The displayed price includes Zama's 15% marketplace fee. Payment and handover confirmation will stay inside Zama.
                 </Text>
 
                 <TouchableOpacity
@@ -552,7 +551,7 @@ export default function ProductDetailsScreen() {
                         fontSize: 16,
                       }}
                     >
-                      Buy Now for N$ {Number(product.price).toFixed(2)}
+                      Buy Now for N$ {(Number(product.price) * 1.15).toFixed(2)}
                     </Text>
                   )}
                 </TouchableOpacity>

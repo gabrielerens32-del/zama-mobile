@@ -52,22 +52,29 @@ function run(seed, steps) {
         sellerId: seller,
         status: "active",
         isSold: false,
+        ...(method === "cash" ? { reservedTransactionId: id } : {}),
         ...(agent ? { inspection: { status: "INSPECTED", inspectionId: `insp-${agent}`, agentId: agent } } : {}),
       });
       db.seed(`transactions/${id}`, {
         buyerId: "buyer-1",
         sellerId: seller,
         productId: `p-${id}`,
-        status: "meetup_ready",
-        meetupStatus: "ready",
+        status: method === "cash" ? "paid_secure" : "meetup_ready",
+        meetupStatus: method === "cash" ? "not_ready" : "ready",
         paymentMethod: method,
         paymentStatus: "paid",
         escrowStatus: method === "cash" ? "not_applicable" : "held",
         acceptedAmount: amount,
         commissionAmount: commission,
       });
-      db.seed(`transactionMeetupSecrets/${id}`, { qrCodeValue: "q", meetupPin: "4821", attempts: 0, used: false, expiresAt: Date.now() + 60000 });
-      await call(tx, seller, { action: "completeMeetup", transactionId: id, pin: "4821" });
+      if (method !== "cash") {
+        db.seed(`transactionMeetupSecrets/${id}`, { qrCodeValue: "q", meetupPin: "4821", attempts: 0, used: false, expiresAt: Date.now() + 60000 });
+      }
+      await call(tx, seller, {
+        action: method === "cash" ? "completeCashSale" : "completeMeetup",
+        transactionId: id,
+        pin: "4821",
+      });
       if (method === "eft") completedEft.push(id);
     };
 

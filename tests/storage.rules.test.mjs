@@ -44,7 +44,7 @@ test("anonymous guests can read public listing images", async () => {
   const bytes = await getBytes(
     ref(guestStorage, "product-images/seller-1/public.png")
   );
-  assert.equal(bytes.length, imageBytes.length);
+  assert.equal(bytes.byteLength, imageBytes.length);
 });
 
 test("anonymous guests cannot upload profile, product, food or video media", async () => {

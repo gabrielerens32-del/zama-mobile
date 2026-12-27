@@ -215,7 +215,7 @@ export default function SellerFoodOrdersScreen() {
                 <Text style={styles.status}>{item.status}</Text>
                 <Text style={styles.paymentStatus}>Payment: {item.paymentMethod} · {item.paymentStatus || "legacy order"}</Text>
                 {item.paymentReference ? <Text style={styles.paymentStatus}>Reference: {item.paymentReference}</Text> : null}
-                {item.paymentStatus === "cash_due" || item.paymentStatus === "buyer_marked_paid" ? (
+                {!["Cancelled", "Delivered"].includes(item.status) && (item.paymentStatus === "cash_due" || item.paymentStatus === "buyer_marked_paid") ? (
                   <TouchableOpacity style={styles.paymentButton} onPress={() => confirmPayment(item.id)}>
                     <Text style={styles.buttonText}>{item.paymentMethod === "Cash" ? "Confirm cash received" : "Confirm payment received"}</Text>
                   </TouchableOpacity>

@@ -3,6 +3,7 @@ import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/fi
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { LedgerBatch, addSellerEntries } from "./commissions";
 import { FOOD_COMMISSION_RATE, planFoodSale, toCents } from "./walletLedger";
+import { assertActiveUser } from "./adminAuth";
 
 const MAX_ORDER_QUANTITY = 20;
 const MAX_REVIEW_LENGTH = 500;
@@ -75,6 +76,7 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to place an order.");
     }
+    await assertActiveUser(db, request.auth!.uid);
     const buyerId = request.auth.uid;
     const foodId = requireText(request.data?.foodId, "Food ID");
     const quantity = Number(request.data?.quantity ?? 1);
@@ -151,6 +153,7 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to continue.");
     }
+    await assertActiveUser(db, request.auth!.uid);
     const uid = request.auth.uid;
     const orderId = requireText(request.data?.orderId, "Order ID");
     const nextStatus = request.data?.status as FoodOrderStatus;
@@ -244,6 +247,7 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to leave a review.");
     }
+    await assertActiveUser(db, request.auth!.uid);
     const uid = request.auth.uid;
     const foodId = requireText(request.data?.foodId, "Food ID");
     const rating = Number(request.data?.rating);

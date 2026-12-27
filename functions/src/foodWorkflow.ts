@@ -45,6 +45,7 @@ const BUYER_TRANSITIONS: Record<string, FoodOrderStatus[]> = {
 const STATUS_TIMESTAMP_FIELD: Partial<Record<FoodOrderStatus, string>> = {
   Accepted: "acceptedAt",
   Preparing: "preparingAt",
+  Ready: "readyAt",
   "On The Way": "onTheWayAt",
   Delivered: "deliveredAt",
   Cancelled: "cancelledAt",

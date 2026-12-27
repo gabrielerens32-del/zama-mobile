@@ -201,7 +201,7 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
         await addSellerEntries(batch, {
           sellerId,
           sellerPhone: typeof order.sellerPhone === "string" ? order.sellerPhone : undefined,
-          entries: planFoodSale(batch.current(sellerId), { sellerId, orderId, grossCents, commissionCents }),
+          entries: planFoodSale(batch.current(sellerId), { sellerId, orderId, grossCents }),
           newReceivable:
             commissionCents > 0
               ? {

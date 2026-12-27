@@ -48,9 +48,8 @@ export default function SellerFoodPaymentsScreen() {
     setMethods(current => ({ ...current, [method]: { ...current[method], [field]: value } }));
 
   const save = async () => {
-    if (!uid || auth.currentUser?.isAnonymous) return;
+    if (!uid || user?.isAnonymous) return;
     const enabled = (Object.keys(methods) as Method[]).filter(key => methods[key].enabled);
-    if (!enabled.length) { Alert.alert("No methods enabled", "Enable at least one method, or keep Cash as your only option."); return; }
     for (const key of enabled) {
       const item = methods[key];
       if (key === "EFT" ? (!item.bankName?.trim() || !item.accountName?.trim() || !item.accountNumber?.trim()) : !item.number?.trim()) {
@@ -84,7 +83,7 @@ export default function SellerFoodPaymentsScreen() {
     </View>
   );
 
-  if (!uid || auth.currentUser?.isAnonymous) return <View style={styles.center}><Text style={styles.title}>Seller account required</Text><Text style={styles.hint}>Sign in to manage your Food payment details.</Text><TouchableOpacity style={styles.save} onPress={() => router.push("/auth/login")}><Text style={styles.saveText}>Sign in</Text></TouchableOpacity></View>;
+  if (!uid || user?.isAnonymous) return <View style={styles.center}><Text style={styles.title}>Seller account required</Text><Text style={styles.hint}>Sign in to manage your Food payment details.</Text><TouchableOpacity style={styles.save} onPress={() => router.push("/auth/login")}><Text style={styles.saveText}>Sign in</Text></TouchableOpacity></View>;
   return <ScrollView style={styles.container} contentContainerStyle={styles.content}>
     <Text style={styles.title}>Food payment methods</Text>
     <Text style={styles.intro}>Add the numbers or bank details where you want customers to pay you directly. Your details stay private and are shown only to you and the buyer after an order is placed. Food has 0% Zama commission and no escrow.</Text>

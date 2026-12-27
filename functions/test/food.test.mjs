@@ -7,6 +7,7 @@ import { createFakeDb } from "./fakeDb.mjs";
 
 const require = createRequire(import.meta.url);
 const { createFoodWorkflow, parseFoodPrice } = require("../lib/foodWorkflow.js");
+const { planFoodSale, applyEntries } = require("../lib/walletLedger.js");
 
 let db;
 let place;
@@ -226,6 +227,21 @@ test("ratings and comments are validated and the seller cannot review their own 
 });
 
 // ---------------- commission-free food orders ----------------
+
+test("the food ledger ignores any caller-supplied commission and never adds food debt", () => {
+  const before = { balanceCents: 0, pendingCents: 0, debtCents: 0, totalSalesCents: 0 };
+  const entries = planFoodSale(before, {
+    sellerId: "seller-1",
+    orderId: "direct-ledger-test",
+    grossCents: 10000,
+    commissionCents: 1500, // malicious or stale caller input must have no effect
+  });
+
+  assert.equal(entries[0].debtDeltaCents, 0);
+  assert.equal(entries[0].commissionCents, 0);
+  assert.equal(applyEntries(before, entries).debtCents, 0);
+  assert.equal(applyEntries(before, entries).totalSalesCents, 10000);
+});
 
 const wallet = () => db.read("sellerWallets/seller-1");
 const deliver = async (id) => {

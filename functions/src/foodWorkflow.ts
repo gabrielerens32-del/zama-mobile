@@ -8,6 +8,9 @@ import { assertActiveUser } from "./adminAuth";
 const MAX_ORDER_QUANTITY = 20;
 const MAX_REVIEW_LENGTH = 500;
 
+type FoodPaymentMethod = "Cash" | "Pay2Cell" | "EasyWallet" | "BlueVoucher" | "EFT";
+const FOOD_PAYMENT_METHODS: FoodPaymentMethod[] = ["Cash", "Pay2Cell", "EasyWallet", "BlueVoucher", "EFT"];
+
 type FoodOrderStatus =
   | "Pending"
   | "Accepted"
@@ -81,6 +84,10 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
     const buyerId = request.auth.uid;
     const foodId = requireText(request.data?.foodId, "Food ID");
     const quantity = Number(request.data?.quantity ?? 1);
+    const paymentMethod = String(request.data?.paymentMethod || "Cash") as FoodPaymentMethod;
+    if (!FOOD_PAYMENT_METHODS.includes(paymentMethod)) {
+      throw new HttpsError("invalid-argument", "Choose a supported food payment method.");
+    }
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ORDER_QUANTITY) {
       throw new HttpsError("invalid-argument", "The order quantity is invalid.");
     }
@@ -98,6 +105,9 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
     }
     const listedSellerId = String(listing.data()?.sellerId || "");
     const sellerRecord = listedSellerId ? await lookupUser(listedSellerId) : null;
+    const sellerPaymentProfileRef = listedSellerId
+      ? db.collection("foodSellerPaymentProfiles").doc(listedSellerId)
+      : null;
 
     const orderId = await db.runTransaction(async (tx) => {
       const foodSnap = await tx.get(foodRef);
@@ -116,6 +126,29 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
         throw new HttpsError("permission-denied", "You cannot order your own food.");
       }
       const stock = Number(food.quantity);
+      const paymentProfileSnap = sellerPaymentProfileRef ? await tx.get(sellerPaymentProfileRef) : null;
+      const paymentProfile = paymentProfileSnap?.data() || {};
+      const configuredMethods = (paymentProfile.methods || {}) as Record<string, Record<string, unknown>>;
+      let paymentDetails: Record<string, string> | null = null;
+      if (paymentMethod !== "Cash") {
+        const configured = configuredMethods[paymentMethod];
+        if (!configured || configured.enabled !== true) {
+          throw new HttpsError("failed-precondition", "This seller has not enabled that payment method. Choose another method.");
+        }
+        if (paymentMethod === "EFT") {
+          const bankName = String(configured.bankName || "").trim();
+          const accountName = String(configured.accountName || "").trim();
+          const accountNumber = String(configured.accountNumber || "").trim();
+          if (!bankName || !accountName || !accountNumber) {
+            throw new HttpsError("failed-precondition", "The seller's EFT details are incomplete. Choose another payment method.");
+          }
+          paymentDetails = { bankName, accountName, accountNumber, branchCode: String(configured.branchCode || "").trim() };
+        } else {
+          const number = String(configured.number || "").trim();
+          if (!number) throw new HttpsError("failed-precondition", "The seller's payment number is missing. Choose another method.");
+          paymentDetails = { number };
+        }
+      }
       if (food.moderationStatus === "hidden" || food.available === false || !Number.isFinite(stock) || stock < quantity) {
         throw new HttpsError("failed-precondition", "This item is out of stock.");
       }
@@ -139,7 +172,11 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
         sellerId,
         sellerName: sellerRecord?.displayName || String(food.sellerName || "Seller"),
         sellerPhone,
-        paymentMethod: "Cash",
+        paymentMethod,
+        paymentDetails,
+        paymentStatus: paymentMethod === "Cash" ? "cash_due" : "awaiting_payment",
+        paymentReference: null,
+        paidAt: null,
         deliveryMethod: String(food.delivery || "Pickup"),
         status: "Pending",
         createdAt: Date.now(),
@@ -184,6 +221,10 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
           "failed-precondition",
           `This order cannot move from ${order.status} to ${nextStatus}.`
         );
+      }
+
+      if (nextStatus === "Delivered" && order.paymentStatus !== "paid") {
+        throw new HttpsError("failed-precondition", "Confirm the seller has received payment before completing this food order.");
       }
 
       const updates: DocumentData = {
@@ -241,6 +282,62 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
       tx.update(orderRef, updates);
     });
 
+    return { success: true };
+  });
+
+  const getFoodPaymentOptions = onCall(async (request) => {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
+      throw new HttpsError("unauthenticated", "Please sign in to view food payment options.");
+    }
+    await assertActiveUser(db, request.auth.uid);
+    const foodId = requireText(request.data?.foodId, "Food ID");
+    const foodSnap = await db.collection("foods").doc(foodId).get();
+    if (!foodSnap.exists) throw new HttpsError("not-found", "This food item no longer exists.");
+    const sellerId = String(foodSnap.data()?.sellerId || "");
+    const profile = sellerId ? await db.collection("foodSellerPaymentProfiles").doc(sellerId).get() : null;
+    const methods = (profile?.data()?.methods || {}) as Record<string, { enabled?: boolean }>;
+    return { methods: ["Cash", ...FOOD_PAYMENT_METHODS.filter((method) => method !== "Cash" && methods[method]?.enabled === true)] };
+  });
+
+  const markFoodPaymentSent = onCall(async (request) => {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
+      throw new HttpsError("unauthenticated", "Please sign in to continue.");
+    }
+    await assertActiveUser(db, request.auth.uid);
+    const uid = request.auth.uid;
+    const orderId = requireText(request.data?.orderId, "Order ID");
+    const reference = typeof request.data?.reference === "string" ? request.data.reference.trim().slice(0, 80) : "";
+    const orderRef = db.collection("foodOrders").doc(orderId);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists) throw new HttpsError("not-found", "Food order not found.");
+      const order = snap.data()!;
+      if (order.buyerId !== uid) throw new HttpsError("permission-denied", "Only the buyer can report payment.");
+      if (order.paymentMethod === "Cash") throw new HttpsError("failed-precondition", "Cash is confirmed by the seller when received.");
+      if (order.paymentStatus !== "awaiting_payment") throw new HttpsError("failed-precondition", "Payment has already been submitted or confirmed.");
+      tx.update(orderRef, { paymentStatus: "buyer_marked_paid", paymentReference: reference || null, paymentSubmittedAt: Date.now(), updatedAt: FieldValue.serverTimestamp() });
+    });
+    return { success: true };
+  });
+
+  const confirmFoodPayment = onCall(async (request) => {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
+      throw new HttpsError("unauthenticated", "Please sign in to continue.");
+    }
+    await assertActiveUser(db, request.auth.uid);
+    const uid = request.auth.uid;
+    const orderId = requireText(request.data?.orderId, "Order ID");
+    const orderRef = db.collection("foodOrders").doc(orderId);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists) throw new HttpsError("not-found", "Food order not found.");
+      const order = snap.data()!;
+      if (order.sellerId !== uid) throw new HttpsError("permission-denied", "Only the seller can confirm receipt.");
+      if (!["cash_due", "buyer_marked_paid"].includes(String(order.paymentStatus))) {
+        throw new HttpsError("failed-precondition", "This payment is already confirmed or cannot be confirmed.");
+      }
+      tx.update(orderRef, { paymentStatus: "paid", paidAt: Date.now(), paymentConfirmedBy: uid, updatedAt: FieldValue.serverTimestamp() });
+    });
     return { success: true };
   });
 
@@ -303,5 +400,5 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
     return { success: true };
   });
 
-  return { placeFoodOrder, updateFoodOrderStatus, submitFoodReview };
+  return { placeFoodOrder, updateFoodOrderStatus, getFoodPaymentOptions, markFoodPaymentSent, confirmFoodPayment, submitFoodReview };
 }

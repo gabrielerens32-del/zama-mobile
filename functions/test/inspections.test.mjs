@@ -454,23 +454,29 @@ test("only an admin can manage agents", async () => {
 // ---------------- the agent's share of a sale ----------------
 
 function seedSale(id, { method = "eft", amount = 1000, commission = 150, sellerId = "seller-1", buyerId = "buyer-1", inspection } = {}) {
-  db.seed(`products/sale-${id}`, { sellerId, status: "active", isSold: false, category: "Phones", ...(inspection ? { inspection } : {}) });
+  db.seed(`products/sale-${id}`, { sellerId, status: "active", isSold: false, category: "Phones", ...(method === "cash" ? { reservedTransactionId: id } : {}), ...(inspection ? { inspection } : {}) });
   db.seed(`transactions/${id}`, {
     buyerId,
     sellerId,
     productId: `sale-${id}`,
     sellerPhone: "+264811111111",
-    status: "meetup_ready",
-    meetupStatus: "ready",
+    status: method === "cash" ? "paid_secure" : "meetup_ready",
+    meetupStatus: method === "cash" ? "not_ready" : "ready",
     paymentMethod: method,
     paymentStatus: "paid",
     escrowStatus: method === "cash" ? "not_applicable" : "held",
     acceptedAmount: amount,
     commissionAmount: commission,
   });
-  db.seed(`transactionMeetupSecrets/${id}`, { qrCodeValue: `QR-${id}`, meetupPin: "4821", attempts: 0, used: false, expiresAt: Date.now() + 60000 });
+  if (method !== "cash") {
+    db.seed(`transactionMeetupSecrets/${id}`, { qrCodeValue: `QR-${id}`, meetupPin: "4821", attempts: 0, used: false, expiresAt: Date.now() + 60000 });
+  }
 }
-const complete = (id, uid = "seller-1") => call(manageTx, uid, { action: "completeMeetup", transactionId: id, pin: "4821" });
+const complete = (id, uid = "seller-1") => call(manageTx, uid, {
+  action: db.read(`transactions/${id}`).paymentMethod === "cash" ? "completeCashSale" : "completeMeetup",
+  transactionId: id,
+  pin: "4821",
+});
 const inspected = { status: "INSPECTED", inspectionId: "insp-1", agentId: "agent-1" };
 
 const releaseFunds = (id) => call(walletAdmin, "admin-1", { action: "releaseEscrow", transactionId: id });

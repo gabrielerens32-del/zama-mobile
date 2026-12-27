@@ -183,6 +183,9 @@ test("completing a cash sale records commission debt", async () => {
 
   assert.equal(wallet().debtCents, 15000);
   assert.equal(wallet().pendingCents, 0);
+  assert.equal(wallet().totalSalesCents, 100000);
+  assert.equal(db.read("transactions/tx-1").ledgerGrossCents, 115000);
+  assert.equal(db.read("transactions/tx-1").ledgerNetCents, 100000);
 });
 
 test("a wrong PIN records no money at all", async () => {

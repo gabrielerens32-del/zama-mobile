@@ -68,6 +68,9 @@ type Transaction = {
   buyerOfferAmount: number | null;
   counterOfferAmount: number | null;
   acceptedAmount: number | null;
+  buyerTotalAmount?: number;
+  commissionAmount?: number;
+  sellerNetAmount?: number;
 
   mode: "buy_now" | "offer";
   negotiationRound: number;
@@ -216,11 +219,16 @@ export default function TransactionDetailsScreen() {
     return Number(transaction.listedPrice) * MIN_COUNTER_PERCENT;
   };
 
-  const amountDue =
+  const sellerPrice =
     transaction?.acceptedAmount ??
     transaction?.currentAmount ??
     transaction?.listedPrice ??
     0;
+  const amountDue = transaction
+    ? Number(transaction.buyerTotalAmount ?? (
+        sellerPrice + Number(transaction.commissionAmount ?? Math.round(sellerPrice * 0.15 * 100) / 100)
+      ))
+    : 0;
 
   const paymentReference = transaction
     ? generatePaymentReference(transaction.id)
@@ -431,8 +439,8 @@ export default function TransactionDetailsScreen() {
         });
 
         Alert.alert(
-          "Confirmed",
-          "Seller can now confirm the cash payment once you meet up."
+          "Cash payment submitted",
+          "The seller will confirm once the cash has been received. Cash transactions do not require a QR code or PIN."
         );
       } else {
         await runAction("submitPayment", {
@@ -468,11 +476,24 @@ export default function TransactionDetailsScreen() {
 
       await runAction("confirmCashPayment");
 
-      Alert.alert("Payment confirmed", "This deal is now payment secured.");
+      Alert.alert("Payment confirmed", "Cash has been confirmed. After handing over the item, complete the sale without a QR code or PIN.");
     } catch {
       Alert.alert("Error", "Could not confirm payment.");
     } finally {
       setPaymentLoading(false);
+    }
+  };
+
+  const handleSellerCompleteCashSale = async () => {
+    if (!transaction || !isSeller) return;
+    try {
+      setMeetupLoading(true);
+      await runAction("completeCashSale");
+      Alert.alert("Sale completed", "The cash sale is complete. No QR code or PIN was required.");
+    } catch (error: any) {
+      Alert.alert("Error", error?.message || "Could not complete this cash sale.");
+    } finally {
+      setMeetupLoading(false);
     }
   };
 
@@ -693,6 +714,7 @@ export default function TransactionDetailsScreen() {
 
   const buyerCanPrepareMeetup =
     isBuyer &&
+    transaction.paymentMethod !== "cash" &&
     transaction.paymentStatus === "paid" &&
     (transaction.escrowStatus === "held" ||
       (transaction.paymentMethod === "cash" &&
@@ -707,7 +729,13 @@ export default function TransactionDetailsScreen() {
     transaction.status === "meetup_ready" &&
     transaction.meetupStatus === "ready";
 
-  const sellerCanCompleteMeetup = isSeller && meetupPrepared;
+  const sellerCanCompleteMeetup = isSeller && meetupPrepared && transaction.paymentMethod !== "cash";
+  const sellerCanCompleteCashSale =
+    isSeller &&
+    transaction.paymentMethod === "cash" &&
+    transaction.paymentStatus === "paid" &&
+    transaction.status === "paid_secure" &&
+    transaction.escrowStatus === "not_applicable";
 
   return (
     <ScrollView
@@ -818,10 +846,13 @@ export default function TransactionDetailsScreen() {
         </Text>
 
         <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
-          Amount Due:{" "}
+          {isSeller ? "You receive" : "Total for buyer"}:{" "}
           <Text style={{ color: Brand.color.success, fontWeight: "800" }}>
-            N$ {Number(amountDue).toFixed(2)}
+            N$ {Number(isSeller ? sellerPrice : amountDue).toFixed(2)}
           </Text>
+        </Text>
+        <Text style={{ marginTop: 6, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>
+          Zama marketplace fee (15%): N$ {Number(transaction.commissionAmount ?? (sellerPrice * 0.15)).toFixed(2)}
         </Text>
       </View>
 
@@ -1305,7 +1336,7 @@ export default function TransactionDetailsScreen() {
           </Text>
 
           <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
-            Buyer has confirmed cash payment. Confirm it once received to continue to meetup.
+            Buyer has confirmed cash payment. Confirm it once the cash has been received. After handing over the item, mark the cash sale complete. No QR code or PIN is needed.
           </Text>
 
           <TouchableOpacity
@@ -1341,6 +1372,20 @@ export default function TransactionDetailsScreen() {
           >
             <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
               Reject Payment
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {sellerCanCompleteCashSale && (
+        <View style={{ marginTop: 18, backgroundColor: Brand.color.surfaceContainerLowest, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: Brand.color.outlineVariant }}>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: Brand.color.onSurface }}>Complete cash sale</Text>
+          <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 }}>
+            Once you have handed over the item and received the buyer's cash, complete the sale here. No QR code or PIN is required.
+          </Text>
+          <TouchableOpacity onPress={handleSellerCompleteCashSale} disabled={meetupLoading} style={{ marginTop: 16, height: 50, borderRadius: 14, backgroundColor: Brand.color.success, alignItems: "center", justifyContent: "center", opacity: meetupLoading ? 0.7 : 1 }}>
+            <Text style={{ color: Brand.color.surfaceContainerLowest, fontWeight: "700", fontSize: 15 }}>
+              {meetupLoading ? "Completing..." : "Complete Cash Sale"}
             </Text>
           </TouchableOpacity>
         </View>

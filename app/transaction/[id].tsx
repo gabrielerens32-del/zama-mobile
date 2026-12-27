@@ -717,11 +717,9 @@ export default function TransactionDetailsScreen() {
 
   const buyerCanPrepareMeetup =
     isBuyer &&
-    transaction.paymentMethod !== "cash" &&
+    transaction.paymentMethod === "eft" &&
     transaction.paymentStatus === "paid" &&
-    (transaction.escrowStatus === "held" ||
-      (transaction.paymentMethod === "cash" &&
-        transaction.escrowStatus === "not_applicable")) &&
+    transaction.escrowStatus === "held" &&
     (transaction.status === "paid_secure" ||
       (transaction.status === "meetup_ready" &&
         (meetupCredentialsUnavailable ||

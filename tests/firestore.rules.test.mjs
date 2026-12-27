@@ -544,6 +544,26 @@ test("food listings cannot start with pre-filled reviews", async () => {
   );
 });
 
+test("Food seller payment details are private to the seller", async () => {
+  const sellerDb = dbFor("seller-1");
+  const buyerDb = dbFor("buyer-1");
+  const profile = doc(sellerDb, "foodSellerPaymentProfiles", "seller-1");
+  await assertSucceeds(setDoc(profile, {
+    sellerId: "seller-1",
+    methods: { Pay2Cell: { enabled: true, number: "0812345678" } },
+    updatedAt: 10,
+  }));
+  await assertSucceeds(getDoc(profile));
+  await assertFails(getDoc(doc(buyerDb, "foodSellerPaymentProfiles", "seller-1")));
+  await assertFails(getDocs(collection(buyerDb, "foodSellerPaymentProfiles")));
+  await assertFails(setDoc(doc(buyerDb, "foodSellerPaymentProfiles", "seller-1"), {
+    sellerId: "seller-1", methods: { Pay2Cell: { enabled: true, number: "fake" } },
+  }));
+  await assertFails(setDoc(doc(sellerDb, "foodSellerPaymentProfiles", "seller-2"), {
+    sellerId: "seller-2", methods: {},
+  }));
+});
+
 test("food orders are read-only for participants and written by Cloud Functions", async () => {
   const buyerDb = dbFor("buyer-1");
   const sellerDb = dbFor("seller-1");

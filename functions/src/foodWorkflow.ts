@@ -223,7 +223,8 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
         );
       }
 
-      if (nextStatus === "Delivered" && order.paymentStatus !== "paid") {
+      const legacyCashOrder = order.paymentMethod === "Cash" && !order.paymentStatus;
+      if (nextStatus === "Delivered" && order.paymentStatus !== "paid" && !legacyCashOrder) {
         throw new HttpsError("failed-precondition", "Confirm the seller has received payment before completing this food order.");
       }
 

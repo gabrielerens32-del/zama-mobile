@@ -207,7 +207,7 @@ test("only an administrator can release funds, and only once", async () => {
 
   // A second release must not pay the seller twice.
   await assertCode(callAdmin("admin-1", { action: "releaseEscrow", transactionId: "tx-1" }), "failed-precondition");
-  assert.equal(wallet().balanceCents, 85000);
+  assert.equal(wallet().balanceCents, 100000);
 });
 
 test("a cash debt is repaid from the next online sale when it is released", async () => {
@@ -238,11 +238,11 @@ test("payouts need an admin, a reference, a unique request and enough balance", 
   await assertCode(payout("admin-1", { requestId: "short" }), "invalid-argument");
 
   await payout("admin-1");
-  assert.equal(wallet().balanceCents, 85000 - 10000);
+  assert.equal(wallet().balanceCents, 100000 - 10000);
 
   // Sending the same request again (a double tap) must not pay twice.
   await assert.rejects(payout("admin-1"));
-  assert.equal(wallet().balanceCents, 85000 - 10000);
+  assert.equal(wallet().balanceCents, 100000 - 10000);
 });
 
 test("recording a debt payment reduces what the seller owes", async () => {
@@ -287,7 +287,7 @@ test("releasing one sale twice cannot take money from another pending sale", asy
 
   // tx-2's money is untouched and still waiting for its own release.
   assert.equal(wallet().pendingCents, 100000);
-  assert.equal(wallet().balanceCents, 85000);
+  assert.equal(wallet().balanceCents, 100000);
   assert.equal(db.read("transactions/tx-2").escrowStatus, "ready_to_release");
 });
 

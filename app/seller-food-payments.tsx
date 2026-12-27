@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { router } from "expo-router";
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { auth, db } from "../lib/firebase";
+import { db } from "../lib/firebase";
+import { useAuth } from "../context/AuthContext";
 import { Brand } from "../constants/brand";
 
 type Method = "Pay2Cell" | "EasyWallet" | "BlueVoucher" | "EFT";
@@ -15,7 +16,8 @@ const defaults: Record<Method, Config> = {
 };
 
 export default function SellerFoodPaymentsScreen() {
-  const uid = auth.currentUser?.uid;
+  const { user } = useAuth();
+  const uid = user?.uid;
   const [methods, setMethods] = useState<Record<Method, Config>>(defaults);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -23,7 +25,7 @@ export default function SellerFoodPaymentsScreen() {
   useEffect(() => {
     let active = true;
     async function load() {
-      if (!uid || auth.currentUser?.isAnonymous) { setLoading(false); return; }
+      if (!uid || user?.isAnonymous) { setLoading(false); return; }
       try {
         const snap = await getDoc(doc(db, "foodSellerPaymentProfiles", uid));
         if (active && snap.exists()) {

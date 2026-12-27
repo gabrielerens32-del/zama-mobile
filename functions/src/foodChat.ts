@@ -1,5 +1,6 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { assertActiveUser } from "./adminAuth";
 
 const MAX_MESSAGE_LENGTH = 500;
 const MIN_MESSAGE_INTERVAL_MS = 1500;
@@ -47,6 +48,7 @@ export function createFoodChat(db: Firestore) {
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to send a message.");
     }
+    await assertActiveUser(db, request.auth!.uid);
     const uid = request.auth.uid;
 
     const orderId = typeof request.data?.orderId === "string" ? request.data.orderId.trim() : "";

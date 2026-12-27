@@ -63,6 +63,8 @@ test("cash sales complete without generating or entering a QR code or PIN", asyn
 
   await assertCode(prepare(), "failed-precondition");
   await assertCode(call("seller-1", { action: "completeMeetup", transactionId: "tx-1", pin: "4821" }), "failed-precondition");
+  const getCredentials = createTransactionWorkflow(db).getMeetupCredentials;
+  await assertCode(getCredentials.run({ auth: { uid: "buyer-1" }, data: { transactionId: "tx-1" }, rawRequest: {} }), "failed-precondition");
   await call("seller-1", { action: "completeCashSale", transactionId: "tx-1" });
 
   assert.equal(db.read("transactions/tx-1").status, "completed");

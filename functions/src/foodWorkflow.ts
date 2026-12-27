@@ -287,10 +287,12 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
   });
 
   const getFoodPaymentOptions = onCall(async (request) => {
-    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
-      throw new HttpsError("unauthenticated", "Please sign in to view food payment options.");
+    // Payment method names are not sensitive; allow guest browsers to see
+    // which methods a seller accepts. Receiving details stay server-private
+    // until an authenticated buyer creates an order.
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Open Zama to view food payment options.");
     }
-    await assertActiveUser(db, request.auth.uid);
     const foodId = requireText(request.data?.foodId, "Food ID");
     const foodSnap = await db.collection("foods").doc(foodId).get();
     if (!foodSnap.exists) throw new HttpsError("not-found", "This food item no longer exists.");

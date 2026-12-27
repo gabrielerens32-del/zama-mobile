@@ -132,7 +132,7 @@ async function assertNoOtherSecuredTransaction(
 }
 
 function assertListingAvailable(product: DocumentData | undefined, sellerId: string): void {
-  if (!product || product.sellerId !== sellerId || product.isSold === true || product.status !== "active") {
+  if (!product || product.sellerId !== sellerId || product.isSold === true || product.status !== "active" || product.moderationStatus === "hidden") {
     throw new HttpsError("failed-precondition", "This listing is no longer available.");
   }
 }
@@ -197,7 +197,8 @@ export function createTransactionWorkflow(db: Firestore) {
       if (
         currentSellerId !== sellerId ||
         product.isSold === true ||
-        product.status !== "active"
+        product.status !== "active" ||
+        product.moderationStatus === "hidden"
       ) {
         throw new HttpsError("failed-precondition", "This listing is no longer available.");
       }

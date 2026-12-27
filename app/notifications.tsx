@@ -26,6 +26,7 @@ type Notification = {
   body: string;
   type: string;
   relatedId: string;
+  route?: string;
   read: boolean;
   createdAt: any;
 };
@@ -73,11 +74,17 @@ export default function NotificationsScreen() {
       }
     }
 
+    // The backend stores an internal destination for transaction, food,
+    // chat, inspection and wallet notices. Restrict navigation to app-local
+    // paths so notification data can never open an external URL.
+    if (item.route && item.route.startsWith("/") && !item.route.startsWith("//")) {
+      router.push(item.route as any);
+      return;
+    }
+
+    // Backward compatibility for older transaction notices without a route.
     if (item.type === "transaction" && item.relatedId) {
-      router.push({
-        pathname: "/transaction/[id]",
-        params: { id: item.relatedId },
-      });
+      router.push({ pathname: "/transaction/[id]", params: { id: item.relatedId } });
     }
   };
 

@@ -122,6 +122,8 @@ test("a seller must attach an active listing they own", async () => {
   await assertCode(call("seller-1", { requestId: "request-1", message: "I have one", productId: "reserved" }), "failed-precondition");
   db.seed("products/no-price", { sellerId: "seller-1", title: "No price", price: 0, status: "active" });
   await assertCode(call("seller-1", { requestId: "request-1", message: "I have one", productId: "no-price" }), "failed-precondition");
+  db.seed("products/hidden", { sellerId: "seller-1", title: "Hidden item", price: 100, status: "active", moderationStatus: "hidden" });
+  await assertCode(call("seller-1", { requestId: "request-1", message: "I have one", productId: "hidden" }), "failed-precondition");
 });
 
 test("empty, overlong and contact-detail responses are rejected", async () => {

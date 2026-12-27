@@ -160,7 +160,7 @@ export default function TransactionDetailsScreen() {
   useEffect(() => {
     let active = true;
 
-    if (!transaction || !isBuyer || transaction.status !== "meetup_ready") {
+    if (!transaction || !isBuyer || transaction.paymentMethod === "cash" || transaction.status !== "meetup_ready") {
       setMeetupCredentials(null);
       setMeetupCredentialsUnavailable(false);
       return () => {

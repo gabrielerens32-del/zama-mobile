@@ -106,7 +106,7 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
       if (!productSnap.exists) throw new HttpsError("not-found", "The selected listing no longer exists.");
       const product = productSnap.data()!;
       const productPrice = Number(product.price);
-      if (product.sellerId !== sellerId || product.status !== "active" || product.reservedTransactionId) {
+      if (product.sellerId !== sellerId || product.status !== "active" || product.moderationStatus === "hidden" || product.reservedTransactionId) {
         throw new HttpsError("failed-precondition", "Choose an active listing that belongs to your account and is not reserved.");
       }
       if (!Number.isFinite(productPrice) || productPrice <= 0) {

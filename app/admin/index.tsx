@@ -63,7 +63,7 @@ export default function AdminDashboardScreen() {
         getCountFromServer(query(collection(db, "products"), where("status", "==", "active"))),
         getCountFromServer(query(collection(db, "foods"), where("available", "==", true))),
         getCountFromServer(query(collection(db, "reports"), where("status", "==", "open"))),
-        getCountFromServer(query(collection(db, "transactions"), where("status", "==", "payment_submitted"))),
+        getCountFromServer(query(collection(db, "transactions"), where("status", "==", "payment_submitted"), where("paymentMethod", "==", "eft"))),
         getCountFromServer(query(collection(db, "inspections"), where("status", "in", ["INSPECTION_REQUESTED", "AGENT_ASSIGNED", "INSPECTION_IN_PROGRESS"]))),
         getCountFromServer(query(collection(db, "sellerWallets"), where("pendingCents", ">", 0))),
       ]);

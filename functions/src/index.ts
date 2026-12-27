@@ -41,6 +41,9 @@ export const getMeetupCredentials = transactionWorkflow.getMeetupCredentials;
 const foodWorkflow = createFoodWorkflow(db);
 export const placeFoodOrder = foodWorkflow.placeFoodOrder;
 export const updateFoodOrderStatus = foodWorkflow.updateFoodOrderStatus;
+export const getFoodPaymentOptions = foodWorkflow.getFoodPaymentOptions;
+export const markFoodPaymentSent = foodWorkflow.markFoodPaymentSent;
+export const confirmFoodPayment = foodWorkflow.confirmFoodPayment;
 export const submitFoodReview = foodWorkflow.submitFoodReview;
 
 const foodChat = createFoodChat(db);

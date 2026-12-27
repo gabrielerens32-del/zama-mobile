@@ -113,7 +113,7 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
         throw new HttpsError("permission-denied", "You cannot order your own food.");
       }
       const stock = Number(food.quantity);
-      if (food.available === false || !Number.isFinite(stock) || stock < quantity) {
+      if (food.moderationStatus === "hidden" || food.available === false || !Number.isFinite(stock) || stock < quantity) {
         throw new HttpsError("failed-precondition", "This item is out of stock.");
       }
 

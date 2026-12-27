@@ -103,7 +103,7 @@ export default function FoodOrdersScreen() {
                 {item.paymentDetails.branchCode ? <Text>Branch code: {item.paymentDetails.branchCode}</Text> : null}
               </View>
             )}
-            {item.paymentMethod !== "Cash" && item.paymentStatus === "awaiting_payment" && (
+            {item.paymentMethod !== "Cash" && item.paymentStatus === "awaiting_payment" && !["Cancelled", "Delivered"].includes(item.status) && (
               <TouchableOpacity style={styles.chatButton} onPress={async () => {
                 try { await markFoodPaymentSentRequest(item.id); Alert.alert("Payment submitted", "The seller can now confirm receipt."); }
                 catch (error: any) { Alert.alert("Could not submit payment", error?.message || "Please try again."); }
@@ -144,7 +144,7 @@ export default function FoodOrdersScreen() {
               </Text>
             </View>
 
-            {item.status === 'Pending' && (
+            {item.status === 'Pending' && !["buyer_marked_paid", "paid"].includes(item.paymentStatus || "") && (
               <TouchableOpacity style={[styles.chatButton, { backgroundColor: Brand.color.error }]} onPress={() => Alert.alert('Cancel this order?', 'You can cancel only while the seller has not accepted it.', [
                 { text: 'Keep order', style: 'cancel' },
                 { text: 'Cancel order', style: 'destructive', onPress: async () => {

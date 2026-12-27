@@ -8,7 +8,7 @@ Zama is a Namibia-wide buy-and-sell marketplace for everyday buyers and sellers.
 - **Selling:** publish products with images/video, manage My Listings, edit details, mark items sold and remove listings.
 - **Looking For:** buyers can publish wanted-item requests; sellers respond with a message and an active listing they own, and the requester is notified with a link to view the item.
 - **Food:** food listings, server-controlled orders and stock updates, order chat and reviews.
-- **Transactions:** cash/EFT records, server-controlled escrow state, meetup QR/PIN confirmation and buyer-authorised release.
+- **Transactions:** cash/EFT records, server-controlled escrow state, QR/PIN handover for EFT only, and QR-free cash completion.
 - **Seller wallet:** server-maintained ledger, commission receivables, debt offsets and admin-recorded payouts.
 - **Zama Agents:** admin-managed agents, town assignments, inspection reports and the INSPECTED listing badge.
 - **Administration:** operations dashboard, user/listing/report review, EFT review, wallet payouts, agent management and inspection management. User/listing/report screens are currently read-only; moderation actions are not yet exposed in the app.
@@ -85,7 +85,7 @@ Do not deploy Functions or rules to the live project until the release candidate
 
 Current payment handling is manual cash, with manual EFT intended but temporarily disabled until verified Zama bank details and a payment-proof WhatsApp number are configured. A payment gateway, automated split payouts and a live courier-provider integration are not included in this release candidate. Do not advertise card payments or automated delivery until those integrations are completed and verified.
 
-For cash deals, Zama does not hold the cash paid directly to a Seller. The relevant commission is recorded in the seller ledger as a receivable. For held EFT transactions, release requires the Buyer's explicit authorisation; funds must not be released merely because time has passed.
+For ordinary marketplace items, the seller enters the amount they want to receive. Zama adds 15% to that amount for the buyer (for example, N$100 seller price + N$15 commission = N$115 buyer total); the seller's sale value remains N$100. Food commission remains 0%. For cash deals, the buyer pays the buyer total directly to the seller; Zama records its 15% commission as a seller receivable. Cash deals complete without QR/PIN. For held EFT transactions, release requires the Buyer's explicit QR/PIN authorisation; funds must not be released merely because time has passed.
 
 ## Legal and launch checklist
 

@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   router,
@@ -21,6 +21,7 @@ import {
   useFoodOrders,
 } from '../../context/FoodOrderContext';
 import { Brand } from "../../constants/brand";
+import { getFoodPaymentOptionsRequest, FoodPaymentMethod } from "../../lib/foodActions";
 import { useAuth } from "../../context/AuthContext";
 
 export default function FoodDetailsScreen() {
@@ -36,9 +37,25 @@ export default function FoodDetailsScreen() {
   const [quantity, setQuantity] = useState(1);
   const [ordering, setOrdering] = useState(false);
 
-  const food = foods.find(
-    (item) => item.id === id
-  );
+  const food = foods.find((item) => item.id === id);
+  const [paymentMethods, setPaymentMethods] = useState<FoodPaymentMethod[]>(["Cash"]);
+  const [paymentMethod, setPaymentMethod] = useState<FoodPaymentMethod>("Cash");
+
+  useEffect(() => {
+    let active = true;
+    if (!food?.id) return;
+    getFoodPaymentOptionsRequest(food.id)
+      .then((methods) => {
+        if (!active) return;
+        const available = methods.length ? methods : ["Cash"];
+        setPaymentMethods(available);
+        setPaymentMethod((current) => available.includes(current) ? current : available[0]);
+      })
+      .catch(() => {
+        if (active) { setPaymentMethods(["Cash"]); setPaymentMethod("Cash"); }
+      });
+    return () => { active = false; };
+  }, [food?.id]);
 
   if (!food) {
     return (
@@ -81,7 +98,7 @@ export default function FoodDetailsScreen() {
         }
 
         setOrdering(true);
-        const orderId = await placeOrder(food.id, quantity);
+        const orderId = await placeOrder(food.id, quantity, paymentMethod);
         router.push(`/food-chat/${orderId}`);
       } catch (error) {
         console.log(error);
@@ -178,7 +195,15 @@ export default function FoodDetailsScreen() {
           </View>
         </View>
         <Text style={styles.totalPrice}>Order total: N${(numericPrice * quantity).toFixed(2)}</Text>
-        <Text style={styles.cashNote}>Cash is paid directly to the seller. Zama does not collect food payments.</Text>
+        <Text style={styles.quantityLabel}>Choose payment method</Text>
+        <View style={styles.paymentMethods}>
+          {paymentMethods.map((method) => (
+            <TouchableOpacity key={method} style={[styles.paymentOption, paymentMethod === method && styles.paymentOptionSelected]} onPress={() => setPaymentMethod(method)}>
+              <Text style={[styles.paymentOptionText, paymentMethod === method && styles.paymentOptionTextSelected]}>{method}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <Text style={styles.cashNote}>Pay the seller directly using the selected method. Zama does not collect Food payments. Food commission is 0%.</Text>
 
         <Text
           style={styles.info}
@@ -219,7 +244,7 @@ export default function FoodDetailsScreen() {
               styles.orderButtonText
             }
           >
-            Order With Cash
+            {ordering ? "Placing order…" : "Place Food Order"}
           </Text>
         </TouchableOpacity>
       </View>
@@ -295,6 +320,11 @@ const styles =
       opacity: 0.5,
     },
     quantityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22 },
+    paymentMethods: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+    paymentOption: { borderWidth: 1, borderColor: Brand.color.outline, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 13 },
+    paymentOptionSelected: { backgroundColor: Brand.color.primary, borderColor: Brand.color.primary },
+    paymentOptionText: { color: Brand.color.onSurface, fontWeight: '600' },
+    paymentOptionTextSelected: { color: Brand.color.surfaceContainerLowest },
     quantityLabel: { fontSize: 16, fontWeight: '600' },
     quantityControls: { flexDirection: 'row', alignItems: 'center', gap: 18 },
     quantityButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: Brand.color.primary, alignItems: 'center', justifyContent: 'center' },

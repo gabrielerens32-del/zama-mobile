@@ -252,13 +252,22 @@ export function settlementAmounts(data: DocumentData): {
   commissionCents: number;
   netCents: number;
 } {
-  const grossCents = toCents(Number(data.acceptedAmount ?? data.currentAmount ?? 0));
-  if (!Number.isFinite(grossCents) || grossCents <= 0) {
+  // acceptedAmount/currentAmount is the seller's agreed price. The buyer pays
+  // that amount plus Zama's commission; the seller's net remains the full
+  // agreed seller price. buyerTotalAmount is stored on new transactions.
+  const sellerPriceCents = toCents(Number(data.acceptedAmount ?? data.currentAmount ?? 0));
+  if (!Number.isFinite(sellerPriceCents) || sellerPriceCents <= 0) {
     throw new HttpsError("failed-precondition", "This transaction has no agreed amount.");
   }
   const stored = typeof data.commissionAmount === "number" ? toCents(data.commissionAmount) : null;
-  const commissionCents = Math.min(Math.max(stored ?? Math.round(grossCents * COMMISSION_RATE), 0), grossCents);
-  return { grossCents, commissionCents, netCents: grossCents - commissionCents };
+  const commissionCents = Math.max(stored ?? Math.round(sellerPriceCents * COMMISSION_RATE), 0);
+  const grossCents = typeof data.buyerTotalAmount === "number"
+    ? toCents(data.buyerTotalAmount)
+    : sellerPriceCents + commissionCents;
+  if (grossCents !== sellerPriceCents + commissionCents) {
+    throw new HttpsError("failed-precondition", "The buyer total does not match the seller price and commission.");
+  }
+  return { grossCents, commissionCents, netCents: sellerPriceCents };
 }
 
 export function walletRef(db: Firestore, sellerId: string): DocumentReference {

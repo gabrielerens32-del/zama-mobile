@@ -650,6 +650,7 @@ export const deleteAccount = onCall({ timeoutSeconds: 120, memory: "512MiB" }, a
     const deletionRefs: DocumentReference[] = [
       ...productsSnap.docs.map((item) => item.ref),
       ...foodsSnap.docs.map((item) => item.ref),
+      db.collection("foodSellerPaymentProfiles").doc(uid),
       ...requestsSnap.docs.map((item) => item.ref),
       ...responseRefs.values(),
       ...notificationsSnap.docs.map((item) => item.ref),

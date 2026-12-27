@@ -8,7 +8,11 @@ export type FoodOrderStatus =
   | 'Cancelled';
 
 export type PaymentMethod =
-  | 'Cash';
+  | 'Cash'
+  | 'Pay2Cell'
+  | 'EasyWallet'
+  | 'BlueVoucher'
+  | 'EFT';
 
 export type DeliveryMethod =
   | 'Pickup'
@@ -40,6 +44,13 @@ export type FoodOrder = {
   sellerPhone: string;
 
   paymentMethod: PaymentMethod;
+
+  paymentDetails?: { number?: string; bankName?: string; accountName?: string; accountNumber?: string; branchCode?: string } | null;
+
+  paymentStatus: "cash_due" | "awaiting_payment" | "buyer_marked_paid" | "paid";
+
+  paymentReference?: string | null;
+  paidAt?: number | null;
 
   deliveryMethod: DeliveryMethod;
 

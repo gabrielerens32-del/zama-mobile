@@ -263,9 +263,9 @@ export const verifyOtp = onCall(async (request) => {
 
   if (
     typeof phoneNumber !== "string" ||
-    !/^\\+[1-9]\\d{6,14}$/.test(phoneNumber) ||
+    !/^\+[1-9]\d{6,14}$/.test(phoneNumber) ||
     typeof code !== "string" ||
-    !/^\\d{6}$/.test(code.trim())
+    !/^\d{6}$/.test(code.trim())
   ) {
     throw new HttpsError("invalid-argument", "A valid phone number and 6-digit code are required.");
   }

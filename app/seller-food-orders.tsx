@@ -1,4 +1,5 @@
 import {
+  Alert,
   FlatList,
   Image,
   StyleSheet,
@@ -43,10 +44,11 @@ export default function SellerFoodOrdersScreen() {
       orderId: string,
       status: FoodOrderStatus
     ) => {
-      await updateOrderStatus(
-        orderId,
-        status
-      );
+      try {
+        await updateOrderStatus(orderId, status);
+      } catch (error: any) {
+        Alert.alert('Could not update order', error?.message || 'Please try again.');
+      }
     };
 
   const nextStatus = (

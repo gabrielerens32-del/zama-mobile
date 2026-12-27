@@ -13,6 +13,7 @@ let db;
 let place;
 let setStatus;
 let review;
+let confirmPayment;
 
 const accounts = {
   "buyer-1": { displayName: "Buyer One", phoneNumber: "+264811111111" },
@@ -39,6 +40,7 @@ beforeEach(() => {
   place = workflow.placeFoodOrder;
   setStatus = workflow.updateFoodOrderStatus;
   review = workflow.submitFoodReview;
+  confirmPayment = workflow.confirmFoodPayment;
   db.seed("foods/food-1", {
     sellerId: "seller-1",
     sellerName: "Listed Name",
@@ -119,13 +121,17 @@ async function newOrder(quantity = 2) {
   return (await run(place, "buyer-1", { foodId: "food-1", quantity })).orderId;
 }
 const move = (uid, orderId, status) => run(setStatus, uid, { orderId, status });
+const confirm = (orderId) => run(confirmPayment, "seller-1", { orderId });
 
 test("the seller moves an order through the normal steps", async () => {
   const id = await newOrder();
-  for (const status of ["Accepted", "Preparing", "Ready", "Delivered"]) {
+  for (const status of ["Accepted", "Preparing", "Ready"]) {
     await move("seller-1", id, status);
     assert.equal(db.read(`foodOrders/${id}`).status, status);
   }
+  await confirm(id);
+  await move("seller-1", id, "Delivered");
+  assert.equal(db.read(`foodOrders/${id}`).status, "Delivered");
   assert.ok(db.read(`foodOrders/${id}`).deliveredAt);
 });
 
@@ -164,7 +170,9 @@ test("cancelling the last portions makes the food available again", async () => 
 
 test("delivered and cancelled orders are final", async () => {
   const id = await newOrder();
-  for (const s of ["Accepted", "Preparing", "Ready", "Delivered"]) await move("seller-1", id, s);
+  for (const s of ["Accepted", "Preparing", "Ready"]) await move("seller-1", id, s);
+  await confirm(id);
+  await move("seller-1", id, "Delivered");
   await assertCode(move("seller-1", id, "Cancelled"), "failed-precondition");
   await assertCode(move("seller-1", id, "Pending"), "failed-precondition");
 });
@@ -173,7 +181,9 @@ test("delivered and cancelled orders are final", async () => {
 
 async function deliveredOrder(buyer = "buyer-1") {
   const { orderId } = await run(place, buyer, { foodId: "food-1", quantity: 1 });
-  for (const s of ["Accepted", "Preparing", "Ready", "Delivered"]) await move("seller-1", orderId, s);
+  for (const s of ["Accepted", "Preparing", "Ready"]) await move("seller-1", orderId, s);
+  await confirm(orderId);
+  await move("seller-1", orderId, "Delivered");
   return orderId;
 }
 const rate = (uid, rating, comment = "Tasty", extra = {}) =>
@@ -245,7 +255,9 @@ test("the food ledger ignores any caller-supplied commission and never adds food
 
 const wallet = () => db.read("sellerWallets/seller-1");
 const deliver = async (id) => {
-  for (const s of ["Accepted", "Preparing", "Ready", "Delivered"]) await move("seller-1", id, s);
+  for (const s of ["Accepted", "Preparing", "Ready"]) await move("seller-1", id, s);
+  await confirm(id);
+  await move("seller-1", id, "Delivered");
 };
 
 test("a delivered food order records sales but charges no commission or debt", async () => {

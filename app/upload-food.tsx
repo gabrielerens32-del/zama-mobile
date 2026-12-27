@@ -92,21 +92,44 @@ export default function UploadFoodScreen() {
 
   const handleUpload =
     async () => {
-      if (
-        !name ||
-        !price ||
-        !quantity ||
-        images.length === 0 ||
-        uploading
-      ) {
+      if (uploading) return;
+
+      if (!currentUser?.uid || currentUser.isAnonymous) {
+        Alert.alert(
+          'Account required',
+          'Sign in or create an account before listing food.',
+          [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Sign in', onPress: () => router.push('/auth/login') },
+          ]
+        );
         return;
       }
 
-      if (!currentUser?.uid) {
+      const cleanName = name.trim();
+      const numericPrice = Number(price.trim());
+      const numericQuantity = Number(quantity.trim());
+
+      if (!cleanName || !price.trim() || !quantity.trim() || images.length === 0) {
         Alert.alert(
-          'Please sign in',
-          'You need to be signed in to list food.'
+          'Missing details',
+          'Add a food name, price, quantity and at least one photo before uploading.'
         );
+        return;
+      }
+
+      if (cleanName.length > 100) {
+        Alert.alert('Food name too long', 'Keep the food name under 100 characters.');
+        return;
+      }
+
+      if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+        Alert.alert('Invalid price', 'Enter a price greater than N$0.');
+        return;
+      }
+
+      if (!Number.isInteger(numericQuantity) || numericQuantity < 1) {
+        Alert.alert('Invalid quantity', 'Enter a whole-number quantity greater than zero.');
         return;
       }
 
@@ -135,9 +158,9 @@ export default function UploadFoodScreen() {
           currentUser?.displayName ||
           'Seller',
 
-        name,
+        name: cleanName,
 
-        price,
+        price: numericPrice.toFixed(2),
 
         image: uploadedImages[0],
 
@@ -149,8 +172,7 @@ export default function UploadFoodScreen() {
 
         available: true,
 
-        quantity:
-          Number(quantity),
+        quantity: numericQuantity,
 
         rating: 0,
 
@@ -193,7 +215,7 @@ export default function UploadFoodScreen() {
 
       <TextInput
         style={styles.input}
-        placeholder="Price"
+        placeholder="Price (N$)"
         keyboardType="numeric"
         value={price}
         onChangeText={setPrice}

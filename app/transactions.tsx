@@ -9,7 +9,6 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  RefreshControl,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -111,7 +110,6 @@ export default function TransactionsScreen() {
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
 
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [viewMode, setViewMode] = useState<"all" | "buying" | "selling">("all");
@@ -167,7 +165,6 @@ export default function TransactionsScreen() {
 
       setTransactions(combined);
       setLoading(false);
-      setRefreshing(false);
     };
 
     const unsubBuyer = onSnapshot(
@@ -207,10 +204,6 @@ export default function TransactionsScreen() {
       unsubSeller();
     };
   }, [user]);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-  };
 
   const isActionNeeded = (item: Transaction) => {
     if (!user) return false;
@@ -440,9 +433,6 @@ export default function TransactionsScreen() {
     <ScrollView
       style={{ flex: 1, backgroundColor: Brand.color.surfaceContainerLow }}
       contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-      }
     >
       <Text style={{ fontSize: 28, fontWeight: "800", color: Brand.color.onSurface }}>
         Transactions

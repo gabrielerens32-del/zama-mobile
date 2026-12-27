@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useState } from 'react';
 
 import {
   router,
@@ -32,6 +33,8 @@ export default function FoodDetailsScreen() {
   const { placeOrder } =
     useFoodOrders();
   const { user } = useAuth();
+  const [quantity, setQuantity] = useState(1);
+  const [ordering, setOrdering] = useState(false);
 
   const food = foods.find(
     (item) => item.id === id
@@ -65,8 +68,9 @@ export default function FoodDetailsScreen() {
       }
 
       try {
+        if (ordering) return;
         if (
-          food.quantity <= 0
+          food.quantity < quantity
         ) {
           Alert.alert(
             'Out Of Stock',
@@ -76,24 +80,18 @@ export default function FoodDetailsScreen() {
           return;
         }
 
-        const orderId =
-          await placeOrder(
-            food.id,
-            1
-          );
-
-        setTimeout(() => {
-          router.push(
-            `/food-chat/${orderId}`
-          );
-        }, 1000);
+        setOrdering(true);
+        const orderId = await placeOrder(food.id, quantity);
+        router.push(`/food-chat/${orderId}`);
       } catch (error) {
         console.log(error);
 
         Alert.alert(
           'Order Error',
-          'Something went wrong while placing the order.'
+          error instanceof Error ? error.message : 'Please check your connection and try again.'
         );
+      } finally {
+        setOrdering(false);
       }
     };
 
@@ -165,12 +163,22 @@ export default function FoodDetailsScreen() {
           {food.delivery}
         </Text>
 
-        <Text
-          style={styles.info}
-        >
-          Stock:{' '}
-          {food.quantity}
-        </Text>
+        <Text style={styles.info}>Stock: {food.quantity}</Text>
+
+        <View style={styles.quantityRow}>
+          <Text style={styles.quantityLabel}>Quantity</Text>
+          <View style={styles.quantityControls}>
+            <TouchableOpacity accessibilityLabel="Decrease quantity" disabled={quantity <= 1} style={[styles.quantityButton, quantity <= 1 && styles.disabledButton]} onPress={() => setQuantity((current) => Math.max(1, current - 1))}>
+              <Text style={styles.quantityButtonText}>−</Text>
+            </TouchableOpacity>
+            <Text style={styles.quantityValue}>{quantity}</Text>
+            <TouchableOpacity accessibilityLabel="Increase quantity" disabled={quantity >= Math.min(Number(food.quantity) || 0, 20)} style={[styles.quantityButton, quantity >= Math.min(Number(food.quantity) || 0, 20) && styles.disabledButton]} onPress={() => setQuantity((current) => Math.min(Math.min(Number(food.quantity) || 0, 20), current + 1))}>
+              <Text style={styles.quantityButtonText}>+</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+        <Text style={styles.totalPrice}>Order total: N${(numericPrice * quantity).toFixed(2)}</Text>
+        <Text style={styles.cashNote}>Cash is paid directly to the seller. Zama does not collect food payments.</Text>
 
         <Text
           style={styles.info}
@@ -201,9 +209,7 @@ export default function FoodDetailsScreen() {
             !food.available &&
               styles.disabledButton,
           ]}
-          disabled={
-            !food.available
-          }
+          disabled={!food.available || ordering || Number(food.quantity) < 1}
           onPress={
             handleCashOrder
           }
@@ -288,6 +294,14 @@ const styles =
     disabledButton: {
       opacity: 0.5,
     },
+    quantityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22 },
+    quantityLabel: { fontSize: 16, fontWeight: '600' },
+    quantityControls: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+    quantityButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: Brand.color.primary, alignItems: 'center', justifyContent: 'center' },
+    quantityButtonText: { color: Brand.color.surfaceContainerLowest, fontSize: 24, fontWeight: '700' },
+    quantityValue: { minWidth: 20, textAlign: 'center', fontSize: 18, fontWeight: '700' },
+    totalPrice: { marginTop: 14, fontSize: 20, fontWeight: '800', color: Brand.color.primary },
+    cashNote: { marginTop: 8, color: Brand.color.onSurfaceVariant, lineHeight: 20 },
 
     orderButtonText: {
       color: Brand.color.surfaceContainerLowest,

@@ -1026,6 +1026,7 @@ export function createTransactionWorkflow(db: Firestore) {
     const transaction = transactionSnap.data()!;
     requireParticipant(request.auth.uid, transaction, "buyer");
     if (
+      transaction.paymentMethod === "cash" ||
       transaction.status !== "meetup_ready" ||
       transaction.meetupStatus !== "ready" ||
       !paymentIsSecured(transaction)

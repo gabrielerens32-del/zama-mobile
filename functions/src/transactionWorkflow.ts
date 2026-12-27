@@ -42,7 +42,8 @@ type TransactionAction =
   | "cancelPaidTransaction"
   | "approveRefund"
   | "prepareMeetup"
-  | "completeMeetup";
+  | "completeMeetup"
+  | "completeCashSale";
 
 function requireText(value: unknown, field: string): string {
   if (typeof value !== "string" || !value.trim()) {
@@ -95,7 +96,8 @@ function commissionFields(amount: number) {
   return {
     commissionRate: COMMISSION_RATE,
     commissionAmount,
-    sellerNetAmount: roundMoney(amount - commissionAmount),
+    buyerTotalAmount: roundMoney(amount + commissionAmount),
+    sellerNetAmount: roundMoney(amount),
   };
 }
 
@@ -268,6 +270,7 @@ export function createTransactionWorkflow(db: Firestore) {
       "approveRefund",
       "prepareMeetup",
       "completeMeetup",
+      "completeCashSale",
     ];
     if (!allowedActions.includes(action)) {
       throw new HttpsError("invalid-argument", "Unknown transaction action.");
@@ -358,6 +361,120 @@ export function createTransactionWorkflow(db: Firestore) {
       });
 
       return { success: true, qrCodeValue, meetupPin, qrExpiresAt: expiresAt };
+    }
+
+    if (action === "completeCashSale") {
+      await db.runTransaction(async (firestoreTransaction) => {
+        const transactionSnap = await firestoreTransaction.get(transactionRef);
+        if (!transactionSnap.exists) throw new HttpsError("not-found", "Transaction not found.");
+        const data = transactionSnap.data()!;
+        requireParticipant(uid, data, "seller");
+        if (
+          data.paymentMethod !== "cash" ||
+          data.paymentStatus !== "paid" ||
+          data.escrowStatus !== "not_applicable" ||
+          data.status !== "paid_secure"
+        ) {
+          throw new HttpsError("failed-precondition", "This cash transaction is not ready to complete.");
+        }
+
+        const productRef = db.collection("products").doc(String(data.productId || ""));
+        const productSnap = await firestoreTransaction.get(productRef);
+        if (!productSnap.exists) throw new HttpsError("not-found", "The product listing could not be found.");
+        const product = productSnap.data()!;
+        if (
+          product.sellerId !== data.sellerId ||
+          product.isSold === true ||
+          product.status !== "active" ||
+          product.reservedTransactionId !== transactionId
+        ) {
+          throw new HttpsError("failed-precondition", "This listing is no longer reserved for this transaction.");
+        }
+
+        const sellerId = String(data.sellerId);
+        const batch = new LedgerBatch(db, firestoreTransaction);
+        await batch.load(sellerId);
+        const inspectionInfo = product.inspection;
+        const shareAgentId =
+          inspectionInfo?.status === "INSPECTED" &&
+          typeof inspectionInfo.agentId === "string" &&
+          inspectionInfo.agentId !== data.sellerId &&
+          inspectionInfo.agentId !== data.buyerId
+            ? inspectionInfo.agentId
+            : null;
+        if (shareAgentId) await batch.load(shareAgentId);
+
+        const amounts = settlementAmounts(data);
+        const agentShareCents = shareAgentId
+          ? Math.floor(amounts.commissionCents * AGENT_COMMISSION_SHARE)
+          : 0;
+        if (shareAgentId && agentShareCents > 0) {
+          batch.add(shareAgentId, planAgentSharePending({
+            agentId: shareAgentId,
+            transactionId,
+            inspectionId: String(inspectionInfo.inspectionId || ""),
+            cents: agentShareCents,
+          }));
+        }
+
+        const receivable: Receivable | undefined = amounts.commissionCents > 0 ? {
+          id: `tx_${transactionId}`,
+          sellerId,
+          source: "marketplace",
+          sourceId: transactionId,
+          commissionCents: amounts.commissionCents,
+          collectedCents: 0,
+          agentId: shareAgentId && agentShareCents > 0 ? shareAgentId : null,
+          agentShareCents: shareAgentId ? agentShareCents : 0,
+          agentReleasedCents: 0,
+          createdAt: Date.now(),
+        } : undefined;
+
+        await addSellerEntries(batch, {
+          sellerId,
+          sellerPhone: typeof data.sellerPhone === "string" ? data.sellerPhone : undefined,
+          entries: planSale(batch.current(sellerId), {
+            sellerId,
+            transactionId,
+            paymentMethod: "cash",
+            grossCents: amounts.grossCents,
+            commissionCents: amounts.commissionCents,
+          }),
+          newReceivable: receivable,
+          createdBy: "system",
+        });
+        batch.flush();
+
+        if (shareAgentId && agentShareCents > 0) {
+          firestoreTransaction.update(
+            db.collection("inspections").doc(String(inspectionInfo.inspectionId)),
+            { commissionShareTransactionId: transactionId, commissionShareCents: agentShareCents }
+          );
+        }
+        firestoreTransaction.update(transactionRef, {
+          ...(shareAgentId && agentShareCents > 0
+            ? { agentId: shareAgentId, agentShareCents, agentShareStatus: "pending" }
+            : {}),
+          ledgerGrossCents: amounts.grossCents,
+          ledgerCommissionCents: amounts.commissionCents,
+          ledgerNetCents: amounts.netCents,
+          status: "completed",
+          meetupStatus: "done",
+          escrowStatus: "not_applicable",
+          releaseAuthorisation: "cash_confirmed_by_seller",
+          releaseAuthorisedAt: FieldValue.serverTimestamp(),
+          lastActionBy: "seller",
+          completedAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        firestoreTransaction.update(productRef, {
+          status: "sold",
+          isSold: true,
+          reservedTransactionId: FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      });
+      return { success: true };
     }
 
     if (action === "completeMeetup") {

@@ -252,22 +252,30 @@ export function settlementAmounts(data: DocumentData): {
   commissionCents: number;
   netCents: number;
 } {
-  // acceptedAmount/currentAmount is the seller's agreed price. The buyer pays
-  // that amount plus Zama's commission; the seller's net remains the full
-  // agreed seller price. buyerTotalAmount is stored on new transactions.
-  const sellerPriceCents = toCents(Number(data.acceptedAmount ?? data.currentAmount ?? 0));
-  if (!Number.isFinite(sellerPriceCents) || sellerPriceCents <= 0) {
+  const agreedAmountCents = toCents(Number(data.acceptedAmount ?? data.currentAmount ?? 0));
+  if (!Number.isFinite(agreedAmountCents) || agreedAmountCents <= 0) {
     throw new HttpsError("failed-precondition", "This transaction has no agreed amount.");
   }
   const stored = typeof data.commissionAmount === "number" ? toCents(data.commissionAmount) : null;
-  const commissionCents = Math.max(stored ?? Math.round(sellerPriceCents * COMMISSION_RATE), 0);
+  const commissionCents = Math.max(stored ?? Math.round(agreedAmountCents * COMMISSION_RATE), 0);
+
+  // Preserve the exact terms of transactions created before the buyer-added
+  // commission model. New transactions carry an explicit model marker.
+  if (data.commissionModel !== "buyer_add_on_v1") {
+    return {
+      grossCents: agreedAmountCents,
+      commissionCents: Math.min(commissionCents, agreedAmountCents),
+      netCents: agreedAmountCents - Math.min(commissionCents, agreedAmountCents),
+    };
+  }
+
   const grossCents = typeof data.buyerTotalAmount === "number"
     ? toCents(data.buyerTotalAmount)
-    : sellerPriceCents + commissionCents;
-  if (grossCents !== sellerPriceCents + commissionCents) {
+    : agreedAmountCents + commissionCents;
+  if (grossCents !== agreedAmountCents + commissionCents) {
     throw new HttpsError("failed-precondition", "The buyer total does not match the seller price and commission.");
   }
-  return { grossCents, commissionCents, netCents: sellerPriceCents };
+  return { grossCents, commissionCents, netCents: agreedAmountCents };
 }
 
 export function walletRef(db: Firestore, sellerId: string): DocumentReference {

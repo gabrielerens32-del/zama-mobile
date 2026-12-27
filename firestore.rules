@@ -12,7 +12,8 @@ service cloud.firestore {
 
     function isSignedIn() {
       return hasFirebaseSession()
-        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountStatus', 'active') == 'active';
     }
 
     function isOwner(uid) {
@@ -41,7 +42,7 @@ service cloud.firestore {
       allow update: if isOwner(userId)
         && request.resource.data.get('verified', false) == resource.data.get('verified', false)
         && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['phoneNumber']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['phoneNumber', 'accountStatus', 'moderationReason', 'moderatedAt', 'moderatedBy']);
       allow delete: if false;
     }
 
@@ -61,7 +62,7 @@ service cloud.firestore {
         && !('sellerPhone' in request.resource.data)
         && resource.data.get('reservedTransactionId', null) == null
         && !('reservedTransactionId' in request.resource.data)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['inspection']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['inspection', 'moderationStatus', 'moderationReason', 'moderatedAt', 'moderatedBy']);
       allow delete: if isOwner(resource.data.sellerId)
         && resource.data.get('reservedTransactionId', null) == null;
     }
@@ -139,7 +140,7 @@ service cloud.firestore {
         && request.resource.data.sellerId == resource.data.sellerId
         && !('sellerPhone' in request.resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['rating', 'reviews', 'reviewList']);
+             .hasAny(['rating', 'reviews', 'reviewList', 'moderationStatus', 'moderationReason', 'moderatedAt', 'moderatedBy']);
       allow delete: if isOwner(resource.data.sellerId);
     }
 
@@ -213,6 +214,13 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.reporterId == request.auth.uid;
       allow update, delete: if false;
+    }
+
+    // Moderation history is append-only and visible only to administrators.
+    // All entries are written by the Admin SDK inside trusted callables.
+    match /adminModerationLogs/{logId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     // Meetup QR tokens and seller PINs are private server-only secrets.

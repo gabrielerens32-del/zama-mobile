@@ -19,6 +19,7 @@ import {
 import {
   FoodOrderStatus,
 } from '../types/FoodOrder';
+import { confirmFoodPaymentRequest } from '../lib/foodActions';
 import { Brand } from "../constants/brand";
 
 export default function SellerFoodOrdersScreen() {
@@ -38,6 +39,15 @@ export default function SellerFoodOrdersScreen() {
         order.sellerId ===
         currentUser?.uid
     );
+
+  const confirmPayment = async (orderId: string) => {
+    try {
+      await confirmFoodPaymentRequest(orderId);
+      Alert.alert("Payment confirmed", "The order is now marked as paid.");
+    } catch (error: any) {
+      Alert.alert("Could not confirm payment", error?.message || "Please try again.");
+    }
+  };
 
   const updateStatus =
     async (
@@ -202,15 +212,14 @@ export default function SellerFoodOrdersScreen() {
                   }
                 </Text>
 
-                <Text
-                  style={
-                    styles.status
-                  }
-                >
-                  {
-                    item.status
-                  }
-                </Text>
+                <Text style={styles.status}>{item.status}</Text>
+                <Text style={styles.paymentStatus}>Payment: {item.paymentMethod} · {item.paymentStatus || "legacy order"}</Text>
+                {item.paymentReference ? <Text style={styles.paymentStatus}>Reference: {item.paymentReference}</Text> : null}
+                {item.paymentStatus === "cash_due" || item.paymentStatus === "buyer_marked_paid" ? (
+                  <TouchableOpacity style={styles.paymentButton} onPress={() => confirmPayment(item.id)}>
+                    <Text style={styles.buttonText}>{item.paymentMethod === "Cash" ? "Confirm cash received" : "Confirm payment received"}</Text>
+                  </TouchableOpacity>
+                ) : null}
 
                 {item.status !== 'Cancelled' && (
                   <TouchableOpacity
@@ -330,6 +339,8 @@ const styles =
       color: Brand.color.onSurfaceVariant,
     },
 
+    paymentStatus: { marginTop: 8, color: Brand.color.onSurfaceVariant, fontWeight: '600' },
+    paymentButton: { backgroundColor: Brand.color.success, marginTop: 12, padding: 13, borderRadius: 10, alignItems: 'center' },
     status: {
       marginTop: 10,
       fontSize: 17,

@@ -181,7 +181,7 @@ export default function MarketplaceScreen() {
 
       return matchesCategory && matchesSearch && matchesLocation && matchesUniversity && matchesMinimum && matchesMaximum;
     });
-  }, [products, search, selectedCategory, selectedLocation, universityFilter, minimumPrice, maximumPrice]);
+  }, [products, search, selectedCategory, selectedLocation, universityFilter, minimumPrice, maximumPrice, user?.uid]);
 
   const onRefresh = () => {
     setRefreshing(true);

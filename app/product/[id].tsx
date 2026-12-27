@@ -592,7 +592,7 @@ export default function ProductDetailsScreen() {
                 <TextInput
                   value={offerPrice}
                   onChangeText={setOfferPrice}
-                  placeholder="Enter your offer in N$"
+                  placeholder="Your offer (seller price) in N$"
                   placeholderTextColor={Brand.color.outline}
                   keyboardType="numeric"
                   style={{

@@ -149,16 +149,18 @@ export function planSale(
 // seller's sales total, but never create commission debt.
 export function planFoodSale(
   wallet: WalletState,
-  p: { sellerId: string; orderId: string; grossCents: number; commissionCents: number }
+  p: { sellerId: string; orderId: string; grossCents: number }
 ): LedgerEntry[] {
+  // Never accept a commission amount from the caller. Food sales are always
+  // commission-free, even if a future caller accidentally supplies one.
   const sale = makeEntry({
     id: `foodsale_${p.orderId}`,
     type: "food_sale_no_commission",
     sellerId: p.sellerId,
-    debtDeltaCents: p.commissionCents,
+    debtDeltaCents: 0,
     totalSalesDeltaCents: p.grossCents,
     grossCents: p.grossCents,
-    commissionCents: p.commissionCents,
+    commissionCents: 0,
     createdBy: "system",
   });
   return withOffset(wallet, [sale], `food_offset_${p.orderId}`, p.sellerId, "system");

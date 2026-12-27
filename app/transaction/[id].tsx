@@ -122,6 +122,8 @@ export default function TransactionDetailsScreen() {
   const [selectedDeliveryMethod, setSelectedDeliveryMethod] =
     useState<"pickup" | "delivery" | null>(null);
   const [whatsappOpened, setWhatsappOpened] = useState(false);
+  const eftAvailable =
+    ZAMA_BANK_ACCOUNTS.length > 0 && /^\\d{8,15}$/.test(ZAMA_PAYMENTS_WHATSAPP_NUMBER);
 
   useEffect(() => {
     if (!id) return;
@@ -353,6 +355,10 @@ export default function TransactionDetailsScreen() {
 
   const openWhatsAppProof = async () => {
     if (!transaction) return;
+    if (!eftAvailable) {
+      Alert.alert("EFT unavailable", "Zama has not configured verified bank and proof-submission details yet.");
+      return;
+    }
 
     const message = encodeURIComponent(
       `Hi Zama, I've made an EFT payment.\n\n` +
@@ -385,6 +391,11 @@ export default function TransactionDetailsScreen() {
 
     if (!selectedPaymentMethod) {
       Alert.alert("Choose a payment method", "Select Cash or EFT to continue.");
+      return;
+    }
+
+    if (selectedPaymentMethod === "eft" && !eftAvailable) {
+      Alert.alert("EFT unavailable", "Please choose Cash for now. Do not transfer money until Zama provides verified bank details.");
       return;
     }
 
@@ -1073,8 +1084,10 @@ export default function TransactionDetailsScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
+              disabled={!eftAvailable}
               onPress={() => setSelectedPaymentMethod("eft")}
               style={{
+                opacity: eftAvailable ? 1 : 0.5,
                 flex: 1,
                 height: 56,
                 borderRadius: 14,
@@ -1093,12 +1106,18 @@ export default function TransactionDetailsScreen() {
                   color: selectedPaymentMethod === "eft" ? Brand.color.surfaceContainerLowest : Brand.color.onSurface,
                 }}
               >
-                EFT (Bank Transfer)
+                {eftAvailable ? "EFT (Bank Transfer)" : "EFT unavailable"}
               </Text>
             </TouchableOpacity>
           </View>
 
-          {selectedPaymentMethod === "eft" && (
+          {selectedPaymentMethod === "eft" && !eftAvailable && (
+            <Text style={{ marginTop: 10, color: Brand.color.error }}>
+              EFT is temporarily unavailable. Do not transfer money until Zama provides verified bank details.
+            </Text>
+          )}
+
+          {selectedPaymentMethod === "eft" && eftAvailable && (
             <View
               style={{
                 marginTop: 16,

@@ -213,6 +213,10 @@ export function createFoodWorkflow(db: Firestore, lookupUser: UserLookup = defau
         throw new HttpsError("permission-denied", "You are not allowed to update this order.");
       }
 
+      if (nextStatus === "Cancelled" && ["buyer_marked_paid", "paid"].includes(String(order.paymentStatus))) {
+        throw new HttpsError("failed-precondition", "This order cannot be cancelled after payment has been reported or confirmed. Contact the seller to arrange a refund.");
+      }
+
       const allowed = isSeller
         ? SELLER_TRANSITIONS[order.status] ?? []
         : BUYER_TRANSITIONS[order.status] ?? [];

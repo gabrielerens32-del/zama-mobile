@@ -51,8 +51,8 @@ export default function Login() {
   };
 
   const handleVerify = async () => {
-    if (!otp.trim()) {
-      alert("Enter the code sent to your phone");
+    if (!/^\d{6}$/.test(otp)) {
+      alert("Enter the 6-digit code sent to your phone.");
       return;
     }
 
@@ -62,7 +62,7 @@ export default function Login() {
       const verifyOtp = httpsCallable(functions, "verifyOtp");
       const result: any = await verifyOtp({
         phoneNumber: fullPhoneNumber,
-        code: otp.trim(),
+        code: otp,
       });
 
       const { token } = result.data;
@@ -131,9 +131,9 @@ export default function Login() {
 
             <TextInput
               value={otp}
-              onChangeText={setOtp}
+              onChangeText={(value) => setOtp(value.replace(/\D/g, "").slice(0, 6))}
               keyboardType="number-pad"
-              maxLength={10}
+              maxLength={6}
               placeholder="Verification code"
               placeholderTextColor={Brand.color.outline}
               style={styles.otpInput}

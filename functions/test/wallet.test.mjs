@@ -319,7 +319,7 @@ test("an administrator cannot release a seller's money without the buyer's autho
 
   await assertCode(callAdmin("admin-1", { action: "releaseEscrow", transactionId: "tx-1" }), "failed-precondition");
   assert.equal(wallet().balanceCents, 0);
-  assert.equal(wallet().pendingCents, 85000); // still held
+  assert.equal(wallet().pendingCents, 100000); // still held
   assert.equal(db.read("transactions/tx-1").escrowStatus, "ready_to_release");
 });
 

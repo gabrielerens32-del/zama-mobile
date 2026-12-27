@@ -148,7 +148,7 @@ export default function AdminDashboardScreen() {
           <AdminLink title="Zama Agents" subtitle="Manage agents and town assignments" route="/admin/agents" icon="shield-checkmark-outline" />
         </View>
         <Text style={{ marginTop: 12, color: Brand.color.onSurfaceVariant, fontSize: 12, lineHeight: 18 }}>
-          User, listing and report screens are review-only. Account suspension, listing removal and report resolution require server-side moderation actions before they can be performed from this dashboard.
+          Moderation actions require an administrator account and a reason. User suspension disables Firebase Authentication and registered-user access; listing visibility and report status changes are recorded in the moderation log.
         </Text>
       </ScrollView>
     </View>

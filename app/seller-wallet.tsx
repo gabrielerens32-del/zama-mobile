@@ -41,7 +41,7 @@ function describe(entry: WalletEntry): {
       };
     case 'food_cash_commission':
       return {
-        title: 'Food order commission (5%)',
+        title: 'Legacy food commission entry',
         amount: `+${money(entry.debtDelta)} owed`,
         color: red,
       };
@@ -175,7 +175,7 @@ export default function SellerWalletScreen() {
           • Online (EFT) sales are held, then released to your balance by Zama.
         </Text>
         <Text style={styles.info}>
-          • Cash sales are recorded in Zama, and Zama's commission (15%, or 5% on food) is added to the amount you owe.
+          • Cash sales are recorded in Zama. Standard marketplace sales carry 15% commission; food orders carry 0% commission.
         </Text>
         <Text style={styles.info}>
           • Anything you owe is taken from your balance before it is paid out.

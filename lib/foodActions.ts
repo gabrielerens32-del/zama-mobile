@@ -2,17 +2,36 @@ import { httpsCallable } from "firebase/functions";
 import { functions } from "./firebase";
 import type { FoodOrderStatus } from "../types/FoodOrder";
 
+export type FoodPaymentMethod = "Cash" | "Pay2Cell" | "EasyWallet" | "BlueVoucher" | "EFT";
+
+export async function getFoodPaymentOptionsRequest(foodId: string): Promise<FoodPaymentMethod[]> {
+  const callable = httpsCallable<{ foodId: string }, { methods: FoodPaymentMethod[] }>(functions, "getFoodPaymentOptions");
+  const result = await callable({ foodId });
+  return result.data.methods;
+}
+
 export async function placeFoodOrderRequest(
   foodId: string,
-  quantity: number
+  quantity: number,
+  paymentMethod: FoodPaymentMethod
 ): Promise<string> {
   const callable = httpsCallable<
-    { foodId: string; quantity: number },
+    { foodId: string; quantity: number; paymentMethod: FoodPaymentMethod },
     { success: boolean; orderId: string }
   >(functions, "placeFoodOrder");
 
-  const result = await callable({ foodId, quantity });
+  const result = await callable({ foodId, quantity, paymentMethod });
   return result.data.orderId;
+}
+
+export async function markFoodPaymentSentRequest(orderId: string, reference?: string): Promise<void> {
+  const callable = httpsCallable<{ orderId: string; reference?: string }, { success: boolean }>(functions, "markFoodPaymentSent");
+  await callable({ orderId, reference });
+}
+
+export async function confirmFoodPaymentRequest(orderId: string): Promise<void> {
+  const callable = httpsCallable<{ orderId: string }, { success: boolean }>(functions, "confirmFoodPayment");
+  await callable({ orderId });
 }
 
 export async function updateFoodOrderStatusRequest(

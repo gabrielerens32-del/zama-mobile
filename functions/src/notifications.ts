@@ -147,7 +147,15 @@ export function planFoodOrderNotices(before: DocumentData | undefined, after: Do
       },
     ];
   }
-  if (before.status === after.status) return [];
+  const planned: Planned[] = [];
+  if (before.paymentStatus !== after.paymentStatus) {
+    if (after.paymentStatus === "buyer_marked_paid") {
+      planned.push({ userId: String(after.sellerId), notice: { title: "Food payment reported", body: "Buyer says they paid for " + food + ". Please check your account and confirm receipt.", type: "food_order", relatedId: orderId, route: "/seller-food-orders" } });
+    } else if (after.paymentStatus === "paid") {
+      planned.push({ userId: String(after.buyerId), notice: { title: "Food payment confirmed", body: "The seller confirmed receipt of payment for " + food + ".", type: "food_order", relatedId: orderId, route: "/food-orders" } });
+    }
+  }
+  if (before.status === after.status) return planned;
 
   const buyerText: Record<string, string> = {
     Accepted: `The seller accepted your order for ${food}.`,
@@ -157,7 +165,6 @@ export function planFoodOrderNotices(before: DocumentData | undefined, after: Do
     Delivered: `Your ${food} was delivered. Enjoy! You can now leave a review.`,
     Cancelled: `Your order for ${food} was cancelled.`,
   };
-  const planned: Planned[] = [];
   if (buyerText[after.status]) {
     planned.push({
       userId: String(after.buyerId),

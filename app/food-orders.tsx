@@ -14,6 +14,7 @@ import { auth } from '../lib/firebase';
 import {
   useFoodOrders,
 } from '../context/FoodOrderContext';
+import { markFoodPaymentSentRequest } from '../lib/foodActions';
 import { Brand } from "../constants/brand";
 
 export default function FoodOrdersScreen() {
@@ -90,12 +91,26 @@ export default function FoodOrdersScreen() {
               {item.quantity}
             </Text>
 
-            <Text>
-              Payment:{' '}
-              {
-                item.paymentMethod
-              }
-            </Text>
+            <Text>Payment: {item.paymentMethod}</Text>
+            <Text>Payment status: {item.paymentStatus || (item.paymentMethod === "Cash" ? "cash_due" : "awaiting_payment")}</Text>
+            {item.paymentDetails && (
+              <View style={styles.paymentBox}>
+                <Text style={styles.paymentHeading}>Pay the seller directly</Text>
+                {item.paymentDetails.number ? <Text>Receiving number: {item.paymentDetails.number}</Text> : null}
+                {item.paymentDetails.bankName ? <Text>Bank: {item.paymentDetails.bankName}</Text> : null}
+                {item.paymentDetails.accountName ? <Text>Account name: {item.paymentDetails.accountName}</Text> : null}
+                {item.paymentDetails.accountNumber ? <Text>Account number: {item.paymentDetails.accountNumber}</Text> : null}
+                {item.paymentDetails.branchCode ? <Text>Branch code: {item.paymentDetails.branchCode}</Text> : null}
+              </View>
+            )}
+            {item.paymentMethod !== "Cash" && item.paymentStatus === "awaiting_payment" && (
+              <TouchableOpacity style={styles.chatButton} onPress={async () => {
+                try { await markFoodPaymentSentRequest(item.id); Alert.alert("Payment submitted", "The seller can now confirm receipt."); }
+                catch (error: any) { Alert.alert("Could not submit payment", error?.message || "Please try again."); }
+              }}>
+                <Text style={styles.chatText}>I've paid the seller</Text>
+              </TouchableOpacity>
+            )}
 
             <Text>
               Delivery:{' '}
@@ -207,6 +222,8 @@ const styles =
       fontWeight: 'bold',
     },
 
+    paymentBox: { marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: Brand.color.surfaceContainer },
+    paymentHeading: { fontWeight: '800', marginBottom: 6, color: Brand.color.primary },
     chatButton: {
       backgroundColor:
         Brand.color.primary,

@@ -41,9 +41,12 @@ export default function FoodScreen() {
   const categories = [
     'All',
     'Fast Food',
+    'Traditional Food',
     'Desserts',
-    'Snacks',
     'Drinks',
+    'Snacks',
+    'Bakery',
+    'Healthy Food',
   ];
 
   const filteredFoods =

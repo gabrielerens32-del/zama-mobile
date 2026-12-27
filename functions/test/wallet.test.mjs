@@ -26,7 +26,7 @@ test("toCents avoids floating point drift", () => {
   assert.equal(ledger.toCents(19.99), 1999);
 });
 
-test("settlement uses the stored 15% commission and keeps cents exact", () => {
+test("buyer-added commission is calculated on top and seller receives full listed price", () => {
   assert.deepEqual(ledger.settlementAmounts({ acceptedAmount: 1000, commissionAmount: 150, buyerTotalAmount: 1150, commissionModel: "buyer_add_on_v1" }), {
     grossCents: 115000,
     commissionCents: 15000,
@@ -37,7 +37,12 @@ test("settlement uses the stored 15% commission and keeps cents exact", () => {
     commissionCents: 15000,
     netCents: 100000,
   });
-  // Without a stored commission it falls back to 15%, and gross always equals commission + net.
+  assert.deepEqual(ledger.settlementAmounts({ acceptedAmount: 1000, commissionAmount: 150 }), {
+    grossCents: 100000,
+    commissionCents: 15000,
+    netCents: 85000,
+  });
+  // Without a stored commission, legacy documents retain their original 15% deduction model. gross equals commission + net.
   const odd = ledger.settlementAmounts({ acceptedAmount: 33.33 });
   assert.equal(odd.commissionCents + odd.netCents, odd.grossCents);
 });

@@ -4,9 +4,9 @@
 
 | Decision | Enforced in |
 | --- | --- |
-| Marketplace commission 15%, food 0% | `functions/src/walletLedger.ts` (`COMMISSION_RATE`, `FOOD_COMMISSION_RATE`) |
+| Marketplace commission 15% is added on top of seller price (buyer pays seller price + fee; seller retains full seller price); food 0% | `functions/src/transactionWorkflow.ts`, `functions/src/walletLedger.ts` |
 | Agent share is 30% of Zama's marketplace commission | `functions/src/inspections.ts` (`AGENT_COMMISSION_SHARE`) |
-| Cash is recorded; Zama calculates commission | `completeMeetup` in `transactionWorkflow.ts` |
+| Cash completes without QR/PIN; Zama records commission receivable. EFT still uses buyer-authorised QR/PIN handover | `completeCashSale` and `completeMeetup` in `transactionWorkflow.ts` |
 | Agent commission stays pending until Zama has collected the commission; Zama never advances uncollected money | `functions/src/commissions.ts` (receivables, oldest first), `walletAdmin.ts` |
 | Seller's money is never released without the buyer's authorisation; no timer releases anything | `walletAdmin.ts` (`releaseAuthorisation`), tests in `functions/test/wallet.test.mjs` |
 | Inspection: optional, N$50, agent paid N$50 regardless of condition | `functions/src/inspections.ts` |

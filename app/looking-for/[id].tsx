@@ -37,6 +37,7 @@ type SellerListing = {
   price: number;
   status: string;
   reservedTransactionId?: string | null;
+  moderationStatus?: string;
 };
 
 const money = (value: unknown) => `N$ ${Number(value || 0).toFixed(2)}`;
@@ -86,7 +87,7 @@ export default function LookingForDetailScreen() {
           const unsubscribeListings = onSnapshot(listingsQuery, (snapshot) => {
             setSellerListings(snapshot.docs
               .map((listing) => ({ id: listing.id, ...(listing.data() as Omit<SellerListing, "id">) }))
-              .filter((listing) => listing.status === "active" && !listing.reservedTransactionId));
+              .filter((listing) => listing.status === "active" && listing.moderationStatus !== "hidden" && !listing.reservedTransactionId));
           }, () => setSellerListings([]));
           stops.push(unsubscribeListings);
         }

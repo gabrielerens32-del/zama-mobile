@@ -94,6 +94,7 @@ function roundMoney(value: number): number {
 function commissionFields(amount: number) {
   const commissionAmount = roundMoney(amount * COMMISSION_RATE);
   return {
+    commissionModel: "buyer_add_on_v1",
     commissionRate: COMMISSION_RATE,
     commissionAmount,
     buyerTotalAmount: roundMoney(amount + commissionAmount),

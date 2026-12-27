@@ -40,6 +40,8 @@ beforeEach(async () => {
     await setDoc(doc(db, "users", "buyer-1"), { isAdmin: false, verified: false, fullName: "Buyer One" });
     await setDoc(doc(db, "users", "seller-1"), { isAdmin: false, verified: false, fullName: "Seller One" });
     await setDoc(doc(db, "users", "outsider-1"), { isAdmin: false, verified: false });
+    await setDoc(doc(db, "users", "suspended-1"), { isAdmin: false, verified: false, accountStatus: "suspended" });
+    await setDoc(doc(db, "adminModerationLogs", "log-1"), { actorId: "admin-1", action: "user_suspended" });
     await setDoc(doc(db, "transactions", "tx-1"), {
       buyerId: "buyer-1",
       sellerId: "seller-1",
@@ -693,4 +695,29 @@ test("food sellers cannot add public phone numbers to listings after creation", 
   await assertSucceeds(updateDoc(doc(sellerDb, "foods", "food-1"), {
     description: "Freshly prepared today",
   }));
+});
+
+
+test("suspended accounts cannot access registered-user data or actions", async () => {
+  const suspendedDb = dbFor("suspended-1");
+  await assertFails(getDoc(doc(suspendedDb, "users", "suspended-1")));
+  await assertFails(getDoc(doc(suspendedDb, "transactions", "tx-1")));
+  await assertFails(setDoc(doc(suspendedDb, "products", "blocked-listing"), {
+    sellerId: "suspended-1", title: "Blocked", status: "active",
+  }));
+});
+
+test("clients cannot change account moderation fields or listing moderation state", async () => {
+  const buyerDb = dbFor("buyer-1");
+  const sellerDb = dbFor("seller-1");
+  await assertFails(updateDoc(doc(buyerDb, "users", "buyer-1"), { accountStatus: "suspended" }));
+  await assertFails(updateDoc(doc(sellerDb, "products", "product-1"), { moderationStatus: "visible" }));
+  await assertFails(updateDoc(doc(sellerDb, "foods", "food-1"), { moderationStatus: "visible" }));
+});
+
+test("moderation logs are readable only by admins and never writable by clients", async () => {
+  await assertSucceeds(getDoc(doc(dbFor("admin-1"), "adminModerationLogs", "log-1")));
+  await assertFails(getDoc(doc(dbFor("buyer-1"), "adminModerationLogs", "log-1")));
+  await assertFails(setDoc(doc(dbFor("admin-1"), "adminModerationLogs", "forged"), { action: "fake" }));
+  await assertFails(setDoc(doc(dbFor("buyer-1"), "adminModerationLogs", "forged-user"), { action: "fake" }));
 });

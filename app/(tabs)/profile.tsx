@@ -130,10 +130,6 @@ export default function ProfileScreen() {
     }
   };
 
-  const showComingSoon = (feature: string) => {
-    Alert.alert("Coming soon", `${feature} isn't available yet.`);
-  };
-
   const handleDeleteAccount = () => {
     Alert.alert(
       "Delete your account?",
@@ -356,13 +352,12 @@ export default function ProfileScreen() {
       {/* Support & legal */}
       <Text style={styles.sectionHeader}>About Zama</Text>
       <View style={styles.card}>
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => showComingSoon("Help & Support")}
-        >
-          <Text style={styles.rowLabel}>Help & Support</Text>
-          <Ionicons name="chevron-forward" size={18} color={Brand.color.outline} />
-        </TouchableOpacity>
+        <View style={styles.row}>
+          <View>
+            <Text style={styles.rowLabel}>Help & Support</Text>
+            <Text style={styles.rowSublabel}>Support contact is not available yet</Text>
+          </View>
+        </View>
 
         <View style={styles.divider} />
 

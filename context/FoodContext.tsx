@@ -67,9 +67,9 @@ export function FoodProvider({
 
                 ...docItem.data(),
               })
-            ) as FoodItem[];
+            ) as (FoodItem & { moderationStatus?: string })[];
 
-          setFoods(foodData);
+          setFoods(foodData.filter((item) => item.moderationStatus !== "hidden"));
         }
       );
 

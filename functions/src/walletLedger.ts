@@ -115,6 +115,7 @@ export function planSale(
     paymentMethod: "cash" | "eft";
     grossCents: number;
     commissionCents: number;
+    salesCents?: number;
   }
 ): LedgerEntry[] {
   const net = p.grossCents - p.commissionCents;
@@ -126,7 +127,7 @@ export function planSale(
           sellerId: p.sellerId,
           transactionId: p.transactionId,
           pendingDeltaCents: net,
-          totalSalesDeltaCents: net,
+          totalSalesDeltaCents: p.salesCents ?? net,
           grossCents: p.grossCents,
           commissionCents: p.commissionCents,
           createdBy: "system",
@@ -137,7 +138,7 @@ export function planSale(
           sellerId: p.sellerId,
           transactionId: p.transactionId,
           debtDeltaCents: p.commissionCents,
-          totalSalesDeltaCents: net,
+          totalSalesDeltaCents: p.salesCents ?? net,
           grossCents: p.grossCents,
           commissionCents: p.commissionCents,
           createdBy: "system",
@@ -158,7 +159,7 @@ export function planFoodSale(
     type: "food_sale_no_commission",
     sellerId: p.sellerId,
     debtDeltaCents: 0,
-    totalSalesDeltaCents: net,
+    totalSalesDeltaCents: p.salesCents ?? net,
     grossCents: p.grossCents,
     commissionCents: 0,
     createdBy: "system",

@@ -204,7 +204,7 @@ export const sendOtp = onCall(
       if (rateLimitSnap.exists) {
         const rateLimitData = rateLimitSnap.data()!;
         const windowAge = now - Number(rateLimitData.windowStart || 0);
-        if (windowAge >= 0 && windowAge < DAY_MS) {
+        if (windowAge < DAY_MS) {
           if (Number(rateLimitData.count || 0) >= MAX_SENDS_PER_DAY) {
             throw new HttpsError(
               "resource-exhausted",

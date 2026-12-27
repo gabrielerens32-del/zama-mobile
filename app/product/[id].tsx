@@ -433,7 +433,10 @@ export default function ProductDetailsScreen() {
               color: Brand.color.primary,
             }}
           >
-            N$ {(Number(product.price) * (isOwnProduct ? 1 : 1.15)).toFixed(2)}
+            N$ {(isOwnProduct
+              ? Number(product.price)
+              : Number(product.price) + Math.round(Number(product.price) * 0.15 * 100) / 100
+            ).toFixed(2)}
           </Text>
 
           <InspectionSection
@@ -551,7 +554,7 @@ export default function ProductDetailsScreen() {
                         fontSize: 16,
                       }}
                     >
-                      Buy Now for N$ {(Number(product.price) * 1.15).toFixed(2)}
+                      Buy Now for N$ {(Number(product.price) + Math.round(Number(product.price) * 0.15 * 100) / 100).toFixed(2)}
                     </Text>
                   )}
                 </TouchableOpacity>

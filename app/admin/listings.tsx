@@ -75,6 +75,7 @@ export default function AdminListingsScreen() {
               <Text style={{ color: Brand.color.primary, fontWeight: "800" }}>View listing</Text>
             </TouchableOpacity>
           </View>
+          </View>
         )} />
       )}
     </View>

@@ -39,6 +39,7 @@ type Product = {
   university?: string;
   images?: string[];
   status?: string;
+  moderationStatus?: string;
   sellerId?: string;
   sellerName?: string;
   createdAt?: any;
@@ -102,7 +103,7 @@ export default function MarketplaceScreen() {
           id: docItem.id,
           ...(docItem.data() as Omit<Product, "id">),
         }));
-        setProducts(list);
+        setProducts(list.filter((item) => item.moderationStatus !== "hidden"));
         setLoading(false);
         setRefreshing(false);
       },

@@ -145,6 +145,17 @@ service cloud.firestore {
       allow delete: if isOwner(resource.data.sellerId);
     }
 
+    // ---- private Food seller payment instructions ----
+    // Buyers never read a seller's profile directly. The trusted order callable
+    // snapshots only the selected method into the buyer/seller-only order.
+    match /foodSellerPaymentProfiles/{sellerId} {
+      allow read: if isOwner(sellerId);
+      allow create, update: if isOwner(sellerId)
+        && request.resource.data.sellerId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['sellerId', 'methods', 'updatedAt']);
+      allow delete: if isOwner(sellerId);
+    }
+
     // ---- foodOrders ----
     // Participants may read their own orders. Orders are created and moved
     // between statuses only by Cloud Functions, so a client cannot choose

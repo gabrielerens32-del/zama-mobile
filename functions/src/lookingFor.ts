@@ -2,6 +2,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { containsBlockedContent } from "./foodChat";
 import { notifyUser, type Notice } from "./notifications";
+import { assertActiveUser } from "./adminAuth";
 
 type Notifier = (db: Firestore, userId: string, notice: Notice) => Promise<void>;
 
@@ -21,6 +22,7 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to post a Looking For request.");
     }
+    await assertActiveUser(db, request.auth!.uid);
 
     const uid = request.auth.uid;
     const title = requiredText(request.data?.title, "Title", MAX_TITLE_LENGTH);
@@ -60,6 +62,7 @@ export function createLookingFor(db: Firestore, sendNotice: Notifier = notifyUse
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === "anonymous") {
       throw new HttpsError("unauthenticated", "Please sign in to respond to a request.");
     }
+    await assertActiveUser(db, request.auth!.uid);
 
     const sellerId = request.auth.uid;
     const requestId = typeof request.data?.requestId === "string" ? request.data.requestId.trim() : "";

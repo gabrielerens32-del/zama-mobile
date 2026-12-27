@@ -14,6 +14,8 @@ let place;
 let setStatus;
 let review;
 let confirmPayment;
+let getPaymentOptions;
+let markPayment;
 
 const accounts = {
   "buyer-1": { displayName: "Buyer One", phoneNumber: "+264811111111" },
@@ -41,6 +43,8 @@ beforeEach(() => {
   setStatus = workflow.updateFoodOrderStatus;
   review = workflow.submitFoodReview;
   confirmPayment = workflow.confirmFoodPayment;
+  getPaymentOptions = workflow.getFoodPaymentOptions;
+  markPayment = workflow.markFoodPaymentSent;
   db.seed("foods/food-1", {
     sellerId: "seller-1",
     sellerName: "Listed Name",
@@ -79,6 +83,51 @@ test("the server sets the price and takes the seller's real phone from their acc
   assert.equal(order.buyerId, "buyer-1");
   assert.equal(order.sellerId, "seller-1");
   assert.equal(order.status, "Pending");
+});
+
+test("buyers see enabled payment method names, while the order receives the seller's private details", async () => {
+  db.seed("foodSellerPaymentProfiles/seller-1", {
+    sellerId: "seller-1",
+    methods: {
+      EasyWallet: { enabled: true, number: "0812345678" },
+      BlueVoucher: { enabled: false, number: "0819999999" },
+    },
+  });
+  const options = await run(getPaymentOptions, "buyer-1", { foodId: "food-1" });
+  assert.deepEqual(options.methods, ["Cash", "EasyWallet"]);
+
+  const { orderId } = await run(place, "buyer-1", {
+    foodId: "food-1", quantity: 1, paymentMethod: "EasyWallet",
+  });
+  const order = db.read(`foodOrders/${orderId}`);
+  assert.equal(order.paymentMethod, "EasyWallet");
+  assert.equal(order.paymentDetails.number, "0812345678");
+  assert.equal(order.paymentStatus, "awaiting_payment");
+  await assertCode(run(place, "buyer-2", { foodId: "food-1", quantity: 1, paymentMethod: "EFT" }), "failed-precondition");
+});
+
+test("buyer reports a direct payment and only the seller can confirm receipt", async () => {
+  db.seed("foodSellerPaymentProfiles/seller-1", {
+    sellerId: "seller-1",
+    methods: { Pay2Cell: { enabled: true, number: "0812345678" } },
+  });
+  const { orderId } = await run(place, "buyer-1", { foodId: "food-1", quantity: 1, paymentMethod: "Pay2Cell" });
+  await assertCode(run(markPayment, "seller-1", { orderId }), "permission-denied");
+  await run(markPayment, "buyer-1", { orderId, reference: "PAY-123" });
+  assert.equal(db.read(`foodOrders/${orderId}`).paymentStatus, "buyer_marked_paid");
+  await assertCode(run(confirmPayment, "buyer-1", { orderId }), "permission-denied");
+  await run(confirmPayment, "seller-1", { orderId });
+  assert.equal(db.read(`foodOrders/${orderId}`).paymentStatus, "paid");
+  assert.equal(db.read(`foodOrders/${orderId}`).paymentReference, "PAY-123");
+});
+
+test("cash is confirmed by the seller and paid orders cannot be cancelled", async () => {
+  const { orderId } = await run(place, "buyer-1", { foodId: "food-1", quantity: 1 });
+  assert.equal(db.read(`foodOrders/${orderId}`).paymentStatus, "cash_due");
+  await assertCode(run(markPayment, "buyer-1", { orderId }), "failed-precondition");
+  await run(confirmPayment, "seller-1", { orderId });
+  assert.equal(db.read(`foodOrders/${orderId}`).paymentStatus, "paid");
+  await assertCode(move("buyer-1", orderId, "Cancelled"), "failed-precondition");
 });
 
 test("placing an order takes stock, and the last portion marks the food unavailable", async () => {

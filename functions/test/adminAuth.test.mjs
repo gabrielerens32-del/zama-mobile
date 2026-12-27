@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assertActiveUser } from "../lib/adminAuth.js";
+import { assertActiveUser, isAdminUser } from "../lib/adminAuth.js";
 
 function fakeDb(profile) {
   return {
@@ -42,4 +42,16 @@ test("moderation sync failures fail closed", async () => {
     assertActiveUser(fakeDb({ accountStatus: "moderation_sync_error" }), "user-1"),
     (error) => error.code === "permission-denied"
   );
+});
+
+test("active administrators pass the server admin check", async () => {
+  assert.equal(await isAdminUser(fakeDb({ isAdmin: true, accountStatus: "active" }), "user-1"), true);
+});
+
+test("suspended administrators fail the server admin check", async () => {
+  assert.equal(await isAdminUser(fakeDb({ isAdmin: true, accountStatus: "suspended" }), "user-1"), false);
+});
+
+test("legacy administrators without a status remain valid", async () => {
+  assert.equal(await isAdminUser(fakeDb({ isAdmin: true }), "user-1"), true);
 });

@@ -71,6 +71,7 @@ type Transaction = {
   buyerTotalAmount?: number;
   commissionAmount?: number;
   sellerNetAmount?: number;
+  commissionModel?: string;
 
   mode: "buy_now" | "offer";
   negotiationRound: number;
@@ -226,7 +227,9 @@ export default function TransactionDetailsScreen() {
     0;
   const amountDue = transaction
     ? Number(transaction.buyerTotalAmount ?? (
-        sellerPrice + Number(transaction.commissionAmount ?? Math.round(sellerPrice * 0.15 * 100) / 100)
+        transaction.commissionModel === "buyer_add_on_v1"
+          ? sellerPrice + Number(transaction.commissionAmount ?? Math.round(sellerPrice * 0.15 * 100) / 100)
+          : sellerPrice
       ))
     : 0;
 
@@ -726,6 +729,7 @@ export default function TransactionDetailsScreen() {
           Date.now() > transaction.qrExpiresAt)));
 
   const meetupPrepared =
+    transaction.paymentMethod !== "cash" &&
     transaction.status === "meetup_ready" &&
     transaction.meetupStatus === "ready";
 
@@ -734,7 +738,7 @@ export default function TransactionDetailsScreen() {
     isSeller &&
     transaction.paymentMethod === "cash" &&
     transaction.paymentStatus === "paid" &&
-    transaction.status === "paid_secure" &&
+    (transaction.status === "paid_secure" || transaction.status === "meetup_ready") &&
     transaction.escrowStatus === "not_applicable";
 
   return (

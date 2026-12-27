@@ -157,3 +157,15 @@ This section records the current implementation on `fix/food-and-cash-hardening`
 ### Release rule
 
 Do not mark Zama launched merely because the JavaScript bundle or APK builds. Launch requires verified buyer/seller journeys, server-side transaction rules, admin operations, legal/business details, and a tested production build. Do not release escrow automatically on a timer; buyer authorisation remains required.
+
+
+---
+
+## 27 December 2026 — implementation follow-up
+
+- ✅ Food sales are commission-free (0%). The server ledger no longer accepts a caller-supplied food commission and always records zero food commission/debt. A regression test supplies a fake non-zero commission and verifies it is ignored.
+- ✅ Seller Wallet wording now states the correct policy: ordinary marketplace cash sales carry 15%; food orders carry 0%. Legacy food commission ledger rows are labelled as legacy rather than presenting 5% as the current rule.
+- ✅ The Storage guest-read test now checks `ArrayBuffer.byteLength`; the previous assertion used `length` and failed despite the Storage rule allowing the read.
+- ✅ Payment placeholder safeguards: blank bank/WhatsApp values are no longer displayed as fake account details; EFT is disabled in the transaction screen until real bank details and a valid proof-submission WhatsApp number are configured. Inspection payment instructions warn buyers not to transfer money until verified details are supplied. The unused hosted PayToday helper fails clearly while its backend URL is still a placeholder.
+- 🔄 GitHub Actions passed the Functions build/tests, production dependency audit, app type-check, Android export, Firestore/Storage rules suite and app dependency audit on the Storage assertion fix. Newer UI/payment commits have their own workflow runs; confirm the latest run before release.
+- 👤 Still required: provide and verify Zama's actual bank account and WhatsApp proof number. No payment gateway, Firebase production deployment, or live data mutation has been performed.

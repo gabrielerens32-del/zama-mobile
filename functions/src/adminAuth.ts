@@ -5,7 +5,9 @@ import { HttpsError } from "firebase-functions/v2/https";
 // (see firestore.rules). It is checked on the server for every admin action.
 export async function isAdminUser(db: Firestore, uid: string): Promise<boolean> {
   const snap = await db.collection("users").doc(uid).get();
-  return snap.exists && snap.data()?.isAdmin === true;
+  const profile = snap.data();
+  const active = profile?.accountStatus === undefined || profile.accountStatus === "active";
+  return snap.exists && active && profile?.isAdmin === true;
 }
 
 

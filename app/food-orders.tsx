@@ -92,7 +92,7 @@ export default function FoodOrdersScreen() {
             </Text>
 
             <Text>Payment: {item.paymentMethod}</Text>
-            <Text>Payment status: {item.paymentStatus || (item.paymentMethod === "Cash" ? "cash_due" : "awaiting_payment")}</Text>
+            <Text>Payment status: {item.paymentStatus === "paid" ? "Payment confirmed" : item.paymentStatus === "buyer_marked_paid" ? "Waiting for seller confirmation" : item.paymentMethod === "Cash" ? "Cash due to seller" : "Payment due to seller"}</Text>
             {item.paymentDetails && (
               <View style={styles.paymentBox}>
                 <Text style={styles.paymentHeading}>Pay the seller directly</Text>

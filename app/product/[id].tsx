@@ -610,6 +610,11 @@ export default function ProductDetailsScreen() {
                   }}
                 />
 
+                <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>
+                  {offerPrice.trim() && Number.isFinite(Number(offerPrice)) && Number(offerPrice) > 0
+                    ? `Total for you including Zama's 15% fee: N$ ${(Number(offerPrice) + Math.round(Number(offerPrice) * 0.15 * 100) / 100).toFixed(2)}`
+                    : "Zama adds 15% to your offer if the seller accepts."}
+                </Text>
                 <Text
                   style={{
                     marginTop: 8,

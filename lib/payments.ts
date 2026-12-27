@@ -19,6 +19,10 @@ type HostedPaymentSession = {
 export async function createHostedPaymentSession(
   args: CreateHostedPaymentSessionArgs
 ): Promise<HostedPaymentSession> {
+  if (PAYMENT_BACKEND_BASE_URL.includes("YOUR-CLOUD-FUNCTION-OR-BACKEND-URL")) {
+    throw new Error("Hosted PayToday checkout is not configured. Zama currently supports manual payment workflows only.");
+  }
+
   const response = await fetch(
     `${PAYMENT_BACKEND_BASE_URL}/createPaymentSession`,
     {

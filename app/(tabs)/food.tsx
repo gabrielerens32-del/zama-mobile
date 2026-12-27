@@ -124,19 +124,11 @@ export default function FoodScreen() {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() =>
-              router.push(
-                '/seller-food-orders' as any
-              )
-            }
-          >
-            <Text
-              style={styles.menuText}
-            >
-              Seller Dashboard
-            </Text>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/seller-food-orders' as any)}>
+            <Text style={styles.menuText}>Seller Dashboard</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/seller-food-payments' as any)}>
+            <Text style={styles.menuText}>Food Payment Settings</Text>
           </TouchableOpacity>
         </View>
       )}

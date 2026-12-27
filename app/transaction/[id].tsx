@@ -733,7 +733,7 @@ export default function TransactionDetailsScreen() {
     transaction.status === "meetup_ready" &&
     transaction.meetupStatus === "ready";
 
-  const sellerCanCompleteMeetup = isSeller && meetupPrepared && transaction.paymentMethod !== "cash";
+  const sellerCanCompleteMeetup = isSeller && meetupPrepared;
   const sellerCanCompleteCashSale =
     isSeller &&
     transaction.paymentMethod === "cash" &&

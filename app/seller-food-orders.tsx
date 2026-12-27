@@ -52,7 +52,8 @@ export default function SellerFoodOrdersScreen() {
     };
 
   const nextStatus = (
-    status: FoodOrderStatus
+    status: FoodOrderStatus,
+    deliveryMethod: string
   ) => {
     switch (status) {
       case 'Pending':
@@ -65,7 +66,9 @@ export default function SellerFoodOrdersScreen() {
         return 'Ready';
 
       case 'Ready':
-        return 'On The Way';
+        // Pickup orders can be completed as soon as the buyer collects them.
+        // Delivery orders move through the in-transit status first.
+        return deliveryMethod === 'Pickup' ? 'Delivered' : 'On The Way';
 
       case 'On The Way':
         return 'Delivered';
@@ -76,7 +79,8 @@ export default function SellerFoodOrdersScreen() {
   };
 
   const nextButtonText = (
-    status: FoodOrderStatus
+    status: FoodOrderStatus,
+    deliveryMethod: string
   ) => {
     switch (status) {
       case 'Pending':
@@ -89,7 +93,7 @@ export default function SellerFoodOrdersScreen() {
         return 'Mark Ready';
 
       case 'Ready':
-        return 'Mark On The Way';
+        return deliveryMethod === 'Pickup' ? 'Confirm Pickup' : 'Mark On The Way';
 
       case 'On The Way':
         return 'Mark Delivered';
@@ -128,12 +132,14 @@ export default function SellerFoodOrdersScreen() {
         renderItem={({ item }) => {
           const next =
             nextStatus(
-              item.status
+              item.status,
+              item.deliveryMethod
             );
 
           const buttonText =
             nextButtonText(
-              item.status
+              item.status,
+              item.deliveryMethod
             );
 
           return (

@@ -83,9 +83,11 @@ function run(seed, steps) {
       const foodId = `f${++counter}`;
       db.seed(`foods/${foodId}`, { sellerId: seller, name: "Meal", price: `N$${5 + rand(200)}`, quantity: 10, available: true, delivery: "Pickup" });
       const { orderId } = await call(food.placeFoodOrder, "buyer-1", { foodId, quantity: 1 + rand(3) });
-      for (const status of ["Accepted", "Preparing", "Ready", "Delivered"]) {
+      for (const status of ["Accepted", "Preparing", "Ready"]) {
         await call(food.updateFoodOrderStatus, seller, { orderId, status });
       }
+      await call(food.confirmFoodPayment, seller, { orderId });
+      await call(food.updateFoodOrderStatus, seller, { orderId, status: "Delivered" });
     };
 
     const wallets = () => [...db.entries()].filter(([p]) => p.startsWith("sellerWallets/")).map(([p, v]) => [p.split("/")[1], v]);

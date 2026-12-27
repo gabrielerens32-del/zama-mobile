@@ -47,7 +47,7 @@ export default function FoodDetailsScreen() {
     getFoodPaymentOptionsRequest(food.id)
       .then((methods) => {
         if (!active) return;
-        const available = methods.length ? methods : ["Cash"];
+        const available: FoodPaymentMethod[] = methods.length ? methods : ["Cash"];
         setPaymentMethods(available);
         setPaymentMethod((current) => available.includes(current) ? current : available[0]);
       })
@@ -99,7 +99,7 @@ export default function FoodDetailsScreen() {
 
         setOrdering(true);
         const orderId = await placeOrder(food.id, quantity, paymentMethod);
-        router.push(`/food-chat/${orderId}`);
+        router.push("/food-orders");
       } catch (error) {
         console.log(error);
 

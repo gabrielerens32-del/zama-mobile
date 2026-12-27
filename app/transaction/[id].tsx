@@ -225,13 +225,17 @@ export default function TransactionDetailsScreen() {
     transaction?.currentAmount ??
     transaction?.listedPrice ??
     0;
+  const commissionDue = transaction
+    ? Number(transaction.commissionAmount ?? Math.round(sellerPrice * 0.15 * 100) / 100)
+    : 0;
   const amountDue = transaction
     ? Number(transaction.buyerTotalAmount ?? (
-        transaction.commissionModel === "buyer_add_on_v1"
-          ? sellerPrice + Number(transaction.commissionAmount ?? Math.round(sellerPrice * 0.15 * 100) / 100)
-          : sellerPrice
+        transaction.commissionModel === "buyer_add_on_v1" ? sellerPrice + commissionDue : sellerPrice
       ))
     : 0;
+  const sellerReceives = transaction?.commissionModel === "buyer_add_on_v1"
+    ? sellerPrice
+    : Math.max(0, sellerPrice - commissionDue);
 
   const paymentReference = transaction
     ? generatePaymentReference(transaction.id)
@@ -855,12 +859,12 @@ export default function TransactionDetailsScreen() {
         <Text style={{ marginTop: 8, color: Brand.color.onSurfaceVariant }}>
           {isSeller ? "You receive" : "Total for buyer"}:{" "}
           <Text style={{ color: Brand.color.success, fontWeight: "800" }}>
-            N$ {Number(isSeller ? sellerPrice : amountDue).toFixed(2)}
+            N$ {Number(isSeller ? sellerReceives : amountDue).toFixed(2)}
           </Text>
         </Text>
         {isSeller && (
           <Text style={{ marginTop: 6, color: Brand.color.onSurfaceVariant, fontSize: 12 }}>
-            Zama marketplace fee (15%): N$ {Number(transaction.commissionAmount ?? (sellerPrice * 0.15)).toFixed(2)}
+            Zama marketplace fee (15%): N$ {commissionDue.toFixed(2)}
           </Text>
         )}
       </View>

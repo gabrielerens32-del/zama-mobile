@@ -27,10 +27,15 @@ test("toCents avoids floating point drift", () => {
 });
 
 test("settlement uses the stored 15% commission and keeps cents exact", () => {
-  assert.deepEqual(ledger.settlementAmounts({ acceptedAmount: 1000, commissionAmount: 150 }), {
-    grossCents: 100000,
+  assert.deepEqual(ledger.settlementAmounts({ acceptedAmount: 1000, commissionAmount: 150, buyerTotalAmount: 1150 }), {
+    grossCents: 115000,
     commissionCents: 15000,
-    netCents: 85000,
+    netCents: 100000,
+  });
+  assert.deepEqual(ledger.settlementAmounts({ acceptedAmount: 1000, commissionAmount: 150 }), {
+    grossCents: 115000,
+    commissionCents: 15000,
+    netCents: 100000,
   });
   // Without a stored commission it falls back to 15%, and gross always equals commission + net.
   const odd = ledger.settlementAmounts({ acceptedAmount: 33.33 });
@@ -43,24 +48,24 @@ test("a deal with no agreed amount cannot be settled", () => {
 });
 
 test("an online sale is held as pending, not available", () => {
-  const entries = ledger.planSale(W(), { sellerId: "s", transactionId: "t1", paymentMethod: "eft", grossCents: 100000, commissionCents: 15000 });
-  assert.deepEqual(ledger.applyEntries(W(), entries), W({ pendingCents: 85000, totalSalesCents: 100000 }));
+  const entries = ledger.planSale(W(), { sellerId: "s", transactionId: "t1", paymentMethod: "eft", grossCents: 115000, commissionCents: 15000 });
+  assert.deepEqual(ledger.applyEntries(W(), entries), W({ pendingCents: 100000, totalSalesCents: 100000 }));
 });
 
 test("a cash sale adds the commission as debt and nothing to the balance", () => {
-  const entries = ledger.planSale(W(), { sellerId: "s", transactionId: "t1", paymentMethod: "cash", grossCents: 100000, commissionCents: 15000 });
+  const entries = ledger.planSale(W(), { sellerId: "s", transactionId: "t1", paymentMethod: "cash", grossCents: 115000, commissionCents: 15000 });
   assert.deepEqual(ledger.applyEntries(W(), entries), W({ debtCents: 15000, totalSalesCents: 100000 }));
 });
 
 test("releasing escrow moves pending to balance and pays debt down first", () => {
-  const start = W({ pendingCents: 85000, debtCents: 15000, totalSalesCents: 200000 });
-  const entries = ledger.planRelease(start, { sellerId: "s", transactionId: "t1", netCents: 85000, createdBy: "admin" });
-  assert.deepEqual(ledger.applyEntries(start, entries), W({ balanceCents: 70000, debtCents: 0, totalSalesCents: 200000 }));
+  const start = W({ pendingCents: 100000, debtCents: 15000, totalSalesCents: 200000 });
+  const entries = ledger.planRelease(start, { sellerId: "s", transactionId: "t1", netCents: 100000, createdBy: "admin" });
+  assert.deepEqual(ledger.applyEntries(start, entries), W({ balanceCents: 85000, debtCents: 0, totalSalesCents: 200000 }));
 });
 
 test("a cash sale is paid from an existing balance straight away", () => {
   const start = W({ balanceCents: 10000, totalSalesCents: 100000 });
-  const entries = ledger.planSale(start, { sellerId: "s", transactionId: "t2", paymentMethod: "cash", grossCents: 100000, commissionCents: 15000 });
+  const entries = ledger.planSale(start, { sellerId: "s", transactionId: "t2", paymentMethod: "cash", grossCents: 115000, commissionCents: 15000 });
   assert.deepEqual(ledger.applyEntries(start, entries), W({ balanceCents: 0, debtCents: 5000, totalSalesCents: 200000 }));
 });
 
@@ -117,24 +122,31 @@ const callManage = (uid, data) => manage.run({ auth: { uid }, data, rawRequest: 
 const callAdmin = (uid, data) => admin.run({ auth: { uid }, data, rawRequest: {} });
 
 function seedDeal(id, { method = "eft", amount = 1000, commission = 150 } = {}) {
-  db.seed(`products/p-${id}`, { sellerId: "seller-1", status: "active", isSold: false });
+  db.seed(`products/p-${id}`, { sellerId: "seller-1", status: "active", isSold: false, ...(method === "cash" ? { reservedTransactionId: id } : {}) });
   db.seed(`transactions/${id}`, {
     buyerId: "buyer-1",
     sellerId: "seller-1",
     productId: `p-${id}`,
     sellerPhone: "+264811111111",
-    status: "meetup_ready",
-    meetupStatus: "ready",
+    status: method === "cash" ? "paid_secure" : "meetup_ready",
+    meetupStatus: method === "cash" ? "not_ready" : "ready",
     paymentMethod: method,
     paymentStatus: "paid",
     escrowStatus: method === "cash" ? "not_applicable" : "held",
     acceptedAmount: amount,
     commissionAmount: commission,
+    buyerTotalAmount: amount + commission,
   });
-  db.seed(`transactionMeetupSecrets/${id}`, { qrCodeValue: `QR-${id}`, meetupPin: "4821", attempts: 0, used: false, expiresAt: Date.now() + 60000 });
+  if (method !== "cash") {
+    db.seed(`transactionMeetupSecrets/${id}`, { qrCodeValue: `QR-${id}`, meetupPin: "4821", attempts: 0, used: false, expiresAt: Date.now() + 60000 });
+  }
 }
 
-const finish = (id) => callManage("seller-1", { action: "completeMeetup", transactionId: id, pin: "4821" });
+const finish = (id) => callManage("seller-1", {
+  action: db.read(`transactions/${id}`).paymentMethod === "cash" ? "completeCashSale" : "completeMeetup",
+  transactionId: id,
+  pin: "4821",
+});
 const wallet = () => db.read("sellerWallets/seller-1");
 const ledgerEntries = () => [...db.entries()].filter(([path]) => path.startsWith("walletLedger/")).map(([, v]) => v);
 
@@ -151,12 +163,12 @@ test("completing an online sale records a pending credit and a ledger entry", as
   seedDeal("tx-1");
   await finish("tx-1");
 
-  assert.equal(wallet().pendingCents, 85000);
+  assert.equal(wallet().pendingCents, 100000);
   assert.equal(wallet().balanceCents, 0);
   assert.equal(wallet().totalSalesCents, 100000);
   assert.equal(wallet().sellerPhone, "+264811111111");
   assert.equal(ledgerEntries().length, 1);
-  assert.equal(db.read("transactions/tx-1").ledgerNetCents, 85000);
+  assert.equal(db.read("transactions/tx-1").ledgerNetCents, 100000);
 });
 
 test("completing a cash sale records commission debt", async () => {
@@ -189,7 +201,7 @@ test("only an administrator can release funds, and only once", async () => {
   assert.equal(wallet().balanceCents, 0);
 
   await callAdmin("admin-1", { action: "releaseEscrow", transactionId: "tx-1" });
-  assert.equal(wallet().balanceCents, 85000);
+  assert.equal(wallet().balanceCents, 100000);
   assert.equal(wallet().pendingCents, 0);
   assert.equal(db.read("transactions/tx-1").escrowStatus, "released");
 
@@ -208,7 +220,7 @@ test("a cash debt is repaid from the next online sale when it is released", asyn
   await callAdmin("admin-1", { action: "releaseEscrow", transactionId: "eft-1" });
 
   assert.equal(wallet().debtCents, 0);
-  assert.equal(wallet().balanceCents, 85000 - 15000);
+  assert.equal(wallet().balanceCents, 100000 - 15000);
 });
 
 test("payouts need an admin, a reference, a unique request and enough balance", async () => {
@@ -274,7 +286,7 @@ test("releasing one sale twice cannot take money from another pending sale", asy
   await assertCode(callAdmin("admin-1", { action: "releaseEscrow", transactionId: "tx-1" }), "failed-precondition");
 
   // tx-2's money is untouched and still waiting for its own release.
-  assert.equal(wallet().pendingCents, 85000);
+  assert.equal(wallet().pendingCents, 100000);
   assert.equal(wallet().balanceCents, 85000);
   assert.equal(db.read("transactions/tx-2").escrowStatus, "ready_to_release");
 });

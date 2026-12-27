@@ -226,7 +226,7 @@ export function createTransactionWorkflow(db: Firestore) {
         buyerOfferAmount: amount,
         counterOfferAmount: null,
         acceptedAmount: mode === "buy_now" ? listedPrice : null,
-        ...(mode === "buy_now" ? commissionFields(listedPrice) : {}),
+        ...commissionFields(amount),
         mode,
         negotiationRound: mode === "offer" ? 1 : 0,
         lastActionBy: "buyer",
@@ -377,7 +377,7 @@ export function createTransactionWorkflow(db: Firestore) {
           data.paymentMethod !== "cash" ||
           data.paymentStatus !== "paid" ||
           data.escrowStatus !== "not_applicable" ||
-          data.status !== "paid_secure"
+          !["paid_secure", "meetup_ready"].includes(String(data.status))
         ) {
           throw new HttpsError("failed-precondition", "This cash transaction is not ready to complete.");
         }
@@ -456,6 +456,7 @@ export function createTransactionWorkflow(db: Firestore) {
             { commissionShareTransactionId: transactionId, commissionShareCents: agentShareCents }
           );
         }
+        firestoreTransaction.delete(db.collection("transactionMeetupSecrets").doc(transactionId));
         firestoreTransaction.update(transactionRef, {
           ...(shareAgentId && agentShareCents > 0
             ? { agentId: shareAgentId, agentShareCents, agentShareStatus: "pending" }
@@ -732,6 +733,7 @@ export function createTransactionWorkflow(db: Firestore) {
           );
           firestoreTransaction.update(transactionRef, {
             counterOfferAmount: amount,
+            ...commissionFields(amount),
             currentAmount: amount,
             status: "awaiting_buyer_response",
             lastActionBy: "seller",

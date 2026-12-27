@@ -1,4 +1,5 @@
 import {
+  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -16,8 +17,7 @@ import {
 import { Brand } from "../constants/brand";
 
 export default function FoodOrdersScreen() {
-  const { orders } =
-    useFoodOrders();
+  const { orders, updateOrderStatus } = useFoodOrders();
 
   const currentUser =
     auth.currentUser;
@@ -40,6 +40,9 @@ export default function FoodOrdersScreen() {
         return Brand.color.primary;
 
       case 'Preparing':
+        return Brand.color.primary;
+
+      case 'On The Way':
         return Brand.color.primary;
 
       case 'Ready':
@@ -125,6 +128,18 @@ export default function FoodOrdersScreen() {
                 {item.status}
               </Text>
             </View>
+
+            {item.status === 'Pending' && (
+              <TouchableOpacity style={[styles.chatButton, { backgroundColor: Brand.color.error }]} onPress={() => Alert.alert('Cancel this order?', 'You can cancel only while the seller has not accepted it.', [
+                { text: 'Keep order', style: 'cancel' },
+                { text: 'Cancel order', style: 'destructive', onPress: async () => {
+                  try { await updateOrderStatus(item.id, 'Cancelled'); }
+                  catch (error: any) { Alert.alert('Could not cancel order', error?.message || 'Please try again.'); }
+                } },
+              ])}>
+                <Text style={styles.chatText}>Cancel pending order</Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={

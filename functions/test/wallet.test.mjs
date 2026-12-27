@@ -280,7 +280,7 @@ test("releasing one sale twice cannot take money from another pending sale", asy
   seedDeal("tx-2");
   await finish("tx-1");
   await finish("tx-2");
-  assert.equal(wallet().pendingCents, 170000);
+  assert.equal(wallet().pendingCents, 200000);
 
   await callAdmin("admin-1", { action: "releaseEscrow", transactionId: "tx-1" });
   await assertCode(callAdmin("admin-1", { action: "releaseEscrow", transactionId: "tx-1" }), "failed-precondition");

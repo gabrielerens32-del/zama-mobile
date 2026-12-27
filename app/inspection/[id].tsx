@@ -177,10 +177,10 @@ export default function InspectionDetailScreen() {
           <View style={section}>
             <Text style={heading}>Pay the inspection fee</Text>
             <Text style={body}>
-              Pay N${INSPECTION_FEE} by EFT and use this reference so Zama can match your payment:
+              The inspection fee is N${INSPECTION_FEE}. EFT payment details are not yet configured. Please do not transfer money until Zama provides verified bank details.
             </Text>
-            <Text style={{ marginTop: 10, fontSize: 20, fontWeight: "900", color: Brand.color.primary, letterSpacing: 1 }}>
-              {inspectionPaymentReference(String(id))}
+            <Text style={{ marginTop: 10, ...body }}>
+              Payment reference: {inspectionPaymentReference(String(id))}
             </Text>
             <Text style={{ marginTop: 10, ...body }}>
               Once Zama confirms your payment, an agent will be assigned. The fee includes the agent's transport.
